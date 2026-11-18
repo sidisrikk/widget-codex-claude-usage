@@ -11,11 +11,12 @@ import json
 import time
 import ssl
 import math
+import urllib.parse
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from usage_common import (format_relative_time, format_time_left, parse_iso_time, parse_retry_after,  # noqa: E402,F401
-                          failure, request_json, run, write_json_atomic)
+                          ensure_online, failure, request_json, run, write_json_atomic)
 
 CACHE_FILE = os.path.expanduser("~/.cache/codex_usage.json")
 AUTH_FILE = os.path.expanduser("~/.codex/auth.json")
@@ -343,6 +344,7 @@ def fetch_result(cached):
     except Exception:
         return failure(cached, "auth_error", "Failed to read Codex credentials.")
 
+    ensure_online(urllib.parse.urlparse(USAGE_URL).hostname)
     headers = {"Authorization": f"Bearer {token}", "User-Agent": "Codex/0.160.0",
                "Accept": "application/json"}
     if account_id:

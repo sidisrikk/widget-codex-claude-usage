@@ -16,12 +16,13 @@ import subprocess
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from usage_common import (number, parse_iso_time, failure, run,  # noqa: E402
+from usage_common import (number, parse_iso_time, ensure_online, failure, run,  # noqa: E402
                           valid_windows_snapshot, window_entry, windows_snapshot, write_json_atomic)
 
 CACHE_FILE = os.path.expanduser("~/.cache/agy_usage.json")
 FALLBACK_AGY = os.path.expanduser("~/.local/bin/agy")  # plasmashell PATH may lack ~/.local/bin
 COMMAND_ARGS = ("-p", "/usage", "--output-format", "json")
+PROBE_HOST = "oauth2.googleapis.com"
 TIMEOUT_SECONDS = 30
 SIGN_IN_MESSAGE = "Antigravity sign-in required. Run 'agy' and sign in."
 
@@ -103,6 +104,7 @@ def fetch_result(cached):
     agy = find_agy()
     if not agy:
         return failure(cached, "error", "Antigravity CLI (agy) not found.")
+    ensure_online(PROBE_HOST)
     try:
         proc = subprocess.run([agy, *COMMAND_ARGS], stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, cwd=tempfile.gettempdir(), timeout=TIMEOUT_SECONDS)

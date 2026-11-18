@@ -78,6 +78,9 @@ class FetchClaudeUsageTests(unittest.TestCase):
         self.urlopen = self.network.start()
         self.addCleanup(self.network.stop)
         self.urlopen.side_effect = AssertionError("Unconfigured mock request")
+        self.online = patch.object(backend, "ensure_online")
+        self.ensure_online = self.online.start()
+        self.addCleanup(self.online.stop)
 
     def run_fetch(self):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -222,6 +225,7 @@ class FetchClaudeUsageTests(unittest.TestCase):
                 self.assertFalse(result["retryable"])
                 self.assert_preserved(result, snapshot)
         self.urlopen.assert_not_called()
+        self.ensure_online.assert_not_called()
         self.auth.write_text(before)
         self.urlopen.side_effect = [response(USAGE)]
         self.assertEqual(self.run_fetch()["status"], "ok")
@@ -249,6 +253,17 @@ class FetchClaudeUsageTests(unittest.TestCase):
                 self.assertEqual(result["status"], status)
                 self.assertFalse(result["retryable"])
                 self.assert_preserved(result, snapshot)
+        self.urlopen.assert_not_called()
+        self.ensure_online.assert_not_called()
+
+    def test_preflight_offline_preserves_cache_without_http_requests(self):
+        snapshot = self.seed_cache()
+        self.ensure_online.side_effect = TimeoutError("timed out")
+        result = self.run_fetch()
+        self.assertEqual(result["status"], "offline")
+        self.assertTrue(result["retryable"])
+        self.assert_preserved(result, snapshot)
+        self.ensure_online.assert_called_once_with("api.anthropic.com")
         self.urlopen.assert_not_called()
 
     def test_credentials_file_is_only_read(self):

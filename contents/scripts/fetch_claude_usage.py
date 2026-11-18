@@ -10,10 +10,11 @@ import os
 import json
 import time
 import ssl
+import urllib.parse
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from usage_common import (number, parse_iso_time, failure, request_json, run,  # noqa: E402
+from usage_common import (number, parse_iso_time, ensure_online, failure, request_json, run,  # noqa: E402
                           valid_windows_snapshot, window_entry, windows_snapshot, write_json_atomic)
 
 CACHE_FILE = os.path.expanduser("~/.cache/claude_usage.json")
@@ -105,6 +106,7 @@ def fetch_result(cached):
     if number(expires_at) and expires_at / 1000.0 <= time.time():
         return failure(cached, "auth_expired", EXPIRED_MESSAGE)
 
+    ensure_online(urllib.parse.urlparse(USAGE_URL).hostname)
     headers = {"Authorization": f"Bearer {token}", "anthropic-beta": "oauth-2025-04-20",
                "User-Agent": "codex-usage-widget/1.0", "Accept": "application/json"}
     data = request_json(USAGE_URL, headers, ssl.create_default_context(), 10)

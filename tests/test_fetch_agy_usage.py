@@ -103,6 +103,9 @@ class FetchAgyUsageTests(unittest.TestCase):
         self.run_proc = self.subproc.start()
         self.addCleanup(self.subproc.stop)
         self.run_proc.side_effect = AssertionError("Unconfigured mock subprocess")
+        self.online = patch.object(backend, "ensure_online")
+        self.ensure_online = self.online.start()
+        self.addCleanup(self.online.stop)
 
     def run_fetch(self):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -219,6 +222,17 @@ class FetchAgyUsageTests(unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertIn("not found", result["error_message"])
         self.assertFalse(result["retryable"])
+        self.ensure_online.assert_not_called()
+
+    def test_preflight_offline_skips_agy_subprocess_and_preserves_cache(self):
+        snapshot = self.seed_cache()
+        self.ensure_online.side_effect = OSError("No default network route")
+        result = self.run_fetch()
+        self.assertEqual(result["status"], "offline")
+        self.assertTrue(result["retryable"])
+        self.assert_preserved(result, snapshot)
+        self.ensure_online.assert_called_once_with(backend.PROBE_HOST)
+        self.run_proc.assert_not_called()
 
     def test_timeout_reports_offline(self):
         snapshot = self.seed_cache()

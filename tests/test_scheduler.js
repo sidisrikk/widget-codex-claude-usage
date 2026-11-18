@@ -284,6 +284,7 @@ for summary in (None, [], 'bad', {'available_count': None}, {'available_count': 
              patch.object(backend.os.path, 'exists', return_value=True), \\
              patch('builtins.open', mock_open(read_data='{"tokens":{"access_token":"synthetic"}}')), \\
              patch.object(backend.ssl, 'create_default_context', return_value=Mock()), \\
+             patch.object(backend, 'ensure_online'), \\
              patch.object(backend, 'request_json', side_effect=[usage, {'credits': credits}]), \\
              patch.object(backend, 'save_cache'), contextlib.redirect_stdout(out):
             backend.fetch()
@@ -605,6 +606,7 @@ for expires in (future, 0, None):
          patch.object(backend.os.path, 'exists', return_value=True), \\
          patch('builtins.open', mock_open(read_data=json.dumps(creds))), \\
          patch.object(backend.ssl, 'create_default_context', return_value=Mock()), \\
+         patch.object(backend, 'ensure_online'), \\
          patch.object(backend, 'request_json', return_value=usage), \\
          patch.object(backend, 'save_cache'), contextlib.redirect_stdout(out):
         backend.fetch()

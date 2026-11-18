@@ -64,6 +64,9 @@ class FetchUsageTests(unittest.TestCase):
         self.urlopen = self.network.start()
         self.addCleanup(self.network.stop)
         self.urlopen.side_effect = AssertionError("Unconfigured mock request")
+        self.online = patch.object(backend, "ensure_online")
+        self.ensure_online = self.online.start()
+        self.addCleanup(self.online.stop)
 
     def run_fetch(self):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -247,6 +250,7 @@ class FetchUsageTests(unittest.TestCase):
                 self.assertFalse(result["retryable"])
                 self.assert_preserved(result, snapshot)
         self.urlopen.assert_not_called()
+        self.ensure_online.assert_not_called()
 
     def test_unreadable_auth(self):
         self.auth.unlink()
@@ -254,6 +258,17 @@ class FetchUsageTests(unittest.TestCase):
         result = self.run_fetch()
         self.assertEqual(result["status"], "auth_error")
         self.assertFalse(result["has_data"])
+        self.urlopen.assert_not_called()
+        self.ensure_online.assert_not_called()
+
+    def test_preflight_offline_preserves_cache_without_http_requests(self):
+        snapshot = self.seed_cache()
+        self.ensure_online.side_effect = OSError("No default network route")
+        result = self.run_fetch()
+        self.assertEqual(result["status"], "offline")
+        self.assertTrue(result["retryable"])
+        self.assert_preserved(result, snapshot)
+        self.ensure_online.assert_called_once_with("chatgpt.com")
         self.urlopen.assert_not_called()
 
     def test_missing_corrupt_unreadable_cache_has_no_pretend_quota(self):
