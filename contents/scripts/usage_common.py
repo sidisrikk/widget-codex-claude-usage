@@ -7,7 +7,9 @@ import os
 import sys
 import json
 import time
+import socket
 import tempfile
+import urllib.parse
 import urllib.request
 import urllib.error
 import ssl
@@ -188,6 +190,63 @@ def failure(cached, status, message, retryable=False, retry_after=None):
                   has_data=bool(cached), retryable=retryable,
                   retry_after_seconds=retry_after, attempted_at=int(time.time()))
     return result
+
+
+def _has_ipv4_default_route(path="/proc/net/route"):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            next(f, None)
+            for line in f:
+                fields = line.split()
+                if len(fields) >= 8:
+                    iface, dest, flags, mask = fields[0], fields[1], int(fields[3], 16), fields[7]
+                    if iface != "lo" and dest == "00000000" and mask == "00000000" and (flags & 1):
+                        return True
+        return False
+    except (OSError, ValueError):
+        return None
+
+
+def _has_ipv6_default_route(path="/proc/net/ipv6_route"):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                fields = line.split()
+                if len(fields) >= 10:
+                    dest, prefix, flags, iface = fields[0], fields[1], int(fields[8], 16), fields[9]
+                    if iface != "lo" and dest == "0" * 32 and prefix == "00" and (flags & 1):
+                        return True
+        return False
+    except (OSError, ValueError):
+        return None
+
+
+def has_default_route(ipv4_path="/proc/net/route", ipv6_path="/proc/net/ipv6_route"):
+    """Return True if a non-loopback IPv4/IPv6 default route exists, False if none, None if unreadable."""
+    v4 = _has_ipv4_default_route(ipv4_path)
+    v6 = _has_ipv6_default_route(ipv6_path)
+    if v4 is None and v6 is None:
+        return None
+    return bool(v4 or v6)
+
+
+def ensure_online(host, port=443, timeout=3.0):
+    """Fail fast with OSError when offline so providers return 'offline' before HTTP or CLI calls."""
+    proxies = urllib.request.getproxies()
+    proxy_url = (proxies.get("https") or proxies.get("all")) if not urllib.request.proxy_bypass(host) else None
+    if proxy_url:
+        parsed = urllib.parse.urlparse(proxy_url)
+        probe_host = parsed.hostname
+        probe_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        if probe_host:
+            if probe_host not in ("localhost", "127.0.0.1", "::1") and has_default_route() is False:
+                raise OSError("No default network route")
+            with socket.create_connection((probe_host, probe_port), timeout=timeout):
+                return
+    if has_default_route() is False:
+        raise OSError("No default network route")
+    with socket.create_connection((host, port), timeout=timeout):
+        return
 
 
 def request_json(url, headers, ctx, timeout):
