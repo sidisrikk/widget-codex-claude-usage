@@ -109,17 +109,7 @@ node tests/test_scheduler.js
 python3 -m py_compile contents/scripts/*.py
 ```
 
-The scheduler checks execute production QML functions/bindings, including synthetic backend payloads. They do not replace native Qt/Plasma rendering checks.
-
-### Isolated Native Qt5 Validation (Docker)
-
-To run the isolated native Qt5 and KF5 smoke checks in Docker:
-
-```bash
-bash tests/native/run.sh
-```
-
-Requires a working Docker daemon accessible to your user; no host Qt installation or sudo is needed. The Ubuntu 24.04 image installs Qt5 tools and KDE Frameworks/Plasma QML modules. Preflight executes `qmake`, `qmllint`, and `qmltestrunner`, verifying tool linkage, QML syntax, and layout bindings.
+The scheduler checks execute production QML functions/bindings, including synthetic backend payloads. To test UI rendering directly on your Plasma desktop, run `./install.sh` and preview with `plasmawindowed org.kde.plasma.codexusage`.
 
 ---
 

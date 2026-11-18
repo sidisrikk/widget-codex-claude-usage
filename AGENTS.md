@@ -26,8 +26,7 @@ widget-codex-usage/
 │   ├── test_fetch_usage.py     # Mocked Codex backend boundary tests
 │   ├── test_fetch_claude_usage.py # Mocked Claude backend boundary tests
 │   ├── test_fetch_agy_usage.py # Mocked Antigravity backend boundary tests
-│   ├── test_scheduler.js       # Executes production QML JavaScript in Node
-│   └── native/                 # Docker-backed Qt5/KF5 smoke and syntax lint
+│   └── test_scheduler.js       # Executes production QML JavaScript in Node
 ├── metadata.json              # Plasma plugin identity and main-script pointer
 ├── install.sh                 # Package install/upgrade and shell reload
 ├── uninstall.sh               # Applet removal and shell reload
@@ -53,10 +52,7 @@ widget-codex-usage/
 | Settings category | `contents/config/config.qml` | Registers `configGeneral.qml` as General |
 | Plugin entry and packaging | `metadata.json`, `install.sh` | `X-Plasma-MainScript` is `ui/main.qml` |
 | Fast regressions | `tests/test_fetch_usage.py`, `tests/test_fetch_claude_usage.py`, `tests/test_fetch_agy_usage.py`, `tests/test_scheduler.js` | Mocked HTTP/subproc/time, fsync/atomic replace, strict validation and production-function VM |
-| Native runtime regressions | `tests/native/check.sh`, `tests/native/tst_smoke.qml` | Real Qt5/KF5 modules; disposable production copy |
-| Native dependencies and shell fixture | `tests/native/Dockerfile`, `tests/native/runner.cpp` | Executable data engine needs `plasma-workspace` |
-| Qt5 tool/runtime validation | `tests/native/preflight.sh`, `tests/native/test-preflight.sh` | Linkage, runtime-major checks and negative probes |
-| Development check commands | `README.md` | Mocked checks and separate native Qt5 Docker gate |
+| Development check commands | `README.md` | Mocked checks and local `plasmawindowed` preview |
 
 ## CODE MAP
 
@@ -106,7 +102,6 @@ Python definitions/imports were checked with AST search; JavaScript symbols/refe
 - Never map HTTP 403 to generic error: 403 is `auth_error` requiring re-login.
 - Never pass raw, unquoted, or URL-escaped script paths to `executableSource`.
 - Never make popup geometry depend on fetch status: retain the fixed-height header statuses. The reset list and Claude pairs fit without scrolling; Claude placeholders reserve the two-window size.
-- Native checks must not mount host credentials/cache or alter production QML; only the backends in the disposable copy are replaced.
 - Keep `contents/scripts/fetch_usage.py`, `contents/scripts/fetch_claude_usage.py` and `install.sh` executable.
 
 ## UNIQUE STYLES
@@ -117,7 +112,6 @@ Python definitions/imports were checked with AST search; JavaScript symbols/refe
 - Deadlines are QML `real` milliseconds; timer intervals wake in signed-int-sized chunks without truncating the deadline.
 - Payload distinguishes `attempted_at` from successful `updated_at`, and failure metadata from retained snapshot fields.
 - Each popup section header is `[icon] <Provider> Usage … status [⟳]`; the logo and ⟳ are keyboard-accessible manual-refresh buttons for that provider only, disabled during its requests and server cooldown. Status is a right-aligned, elided header summary; hover or keyboard-focus it for full saved-quota date/time, error and cooldown details.
-- Native layout assertions synchronize with window/frame signals rather than fixed sleeps; production QML remains byte-identical in the disposable fixture.
 
 ## COMMANDS
 
@@ -127,16 +121,12 @@ Run from the repository root:
 python3 -m unittest discover -s tests -v
 node tests/test_scheduler.js
 python3 -m py_compile contents/scripts/*.py
-bash tests/native/run.sh
 ./install.sh
 plasmawindowed org.kde.plasma.codexusage
 ```
 
 ## NOTES
 
-- Native checks require an accessible Docker daemon; image build uses network, execution uses no network, read-only filesystems and disposable HOME/XDG paths. `QT_NATIVE_IMAGE` overrides the image tag.
-- Native preflight executes Qt5 tools and checks linkage/runtime major before syntax lint and smoke; missing, broken or Qt6 tools fail with image-rebuild guidance.
-- Native smoke replaces only the shell-owned Plasmoid attached object; Qt Quick/Test, layouts, Canvas, controls, DataSource and Kirigami are installed implementations. It is offscreen smoke, not visual acceptance or live-shell integration.
 - Codex auth comes from `~/.codex/auth.json`; successful snapshots go to `~/.cache/codex_usage.json`. Claude auth comes from `~/.claude/.credentials.json` (`claudeAiOauth`); snapshots go to `~/.cache/claude_usage.json`. Direct backend execution uses real credentials/API and can update those caches.
 - Claude usage endpoint `GET https://api.anthropic.com/api/oauth/usage` (header `anthropic-beta: oauth-2025-04-20`) is undocumented; `five_hour`, `seven_day`, `seven_day_sonnet`, `seven_day_opus` carry `utilization` and `resets_at`; other keys are ignored.
 - Installer uses `kpackagetool5` when available, otherwise copies into the user plasmoid directory; it clears `~/.cache/plasmashell/qmlcache` and restarts `plasma-plasmashell.service` only when active.
