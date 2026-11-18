@@ -155,12 +155,14 @@ class FetchAgyUsageTests(unittest.TestCase):
         self.assertFalse(gemini_5h["limit_reached"])
 
         # Gemini weekly: remaining 0.85 -> 85% left, 15% used
+        self.assertEqual(gemini_weekly["label"], "Gemini · 7d")
         self.assertEqual((gemini_weekly["left_percent"], gemini_weekly["used_percent"]), (85, 15.0))
         self.assertEqual(gemini_weekly["window_seconds"], 7 * 86400)
         self.assertEqual(gemini_weekly["remaining_seconds"], 5 * 86400) # 5 days
         self.assertEqual(gemini_weekly["time_left_text"], "5.0d left")
 
         # Argon: remaining 0.95 -> 95% left, 5% used
+        self.assertEqual(argon["label"], "Argon · 7d")
         self.assertEqual((argon["left_percent"], argon["used_percent"]), (95, 5.0))
         self.assertEqual(argon["window_seconds"], 7 * 86400)
 

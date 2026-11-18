@@ -31,7 +31,7 @@ Item {
             title: i18n("Claude Usage")
             placeholderWindows: [
                 {id: "session", label: i18n("Session (5h)")},
-                {id: "weekly", label: i18n("Weekly")}
+                {id: "weekly", label: i18n("7d")}
             ]
         }
 
@@ -43,8 +43,8 @@ Item {
             title: i18n("Antigravity Usage")
             placeholderWindows: [
                 {id: "gemini_5h", label: i18n("Gemini · 5h")},
-                {id: "gemini_weekly", label: i18n("Gemini · Weekly")},
-                {id: "argon_weekly", label: i18n("Argon · Weekly")}
+                {id: "gemini_weekly", label: i18n("Gemini · 7d")},
+                {id: "argon_weekly", label: i18n("Argon · 7d")}
             ]
         }
     }

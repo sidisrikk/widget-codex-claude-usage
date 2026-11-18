@@ -15,7 +15,7 @@ ColumnLayout {
     readonly property var compactResets: {
         if (!codex.hasData) {
             return [
-                {label: i18n("Weekly Reset"), countdown: "—", kind: "placeholder"},
+                {label: i18n("7d Reset"), countdown: "—", kind: "placeholder"},
                 {label: i18n("No reset data yet"), countdown: "—", kind: "placeholder"}
             ];
         }
@@ -91,7 +91,7 @@ ColumnLayout {
                     text: i18n("5h")
                     font.bold: true
                     font.pointSize: PlasmaCore.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 6.6
+                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 4.6
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: Layout.preferredWidth
                     elide: Text.ElideRight
@@ -141,7 +141,7 @@ ColumnLayout {
                 spacing: PlasmaCore.Units.mediumSpacing
 
                 Item {
-                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 6.6
+                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 4.6
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: Layout.preferredWidth
                 }
@@ -220,10 +220,10 @@ ColumnLayout {
                 spacing: PlasmaCore.Units.mediumSpacing
 
                 PlasmaComponents.Label {
-                    text: i18n("Weekly")
+                    text: i18n("7d")
                     font.bold: true
                     font.pointSize: PlasmaCore.Theme.defaultFont.pointSize
-                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 6.6
+                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 4.6
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: Layout.preferredWidth
                     elide: Text.ElideRight
@@ -273,7 +273,7 @@ ColumnLayout {
                 spacing: PlasmaCore.Units.mediumSpacing
 
                 Item {
-                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 6.6
+                    Layout.preferredWidth: PlasmaCore.Units.gridUnit * 4.6
                     Layout.minimumWidth: 0
                     Layout.maximumWidth: Layout.preferredWidth
                 }

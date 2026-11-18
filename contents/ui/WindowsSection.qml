@@ -14,7 +14,7 @@ ColumnLayout {
     // Placeholder pairs keep the section's size stable until quota arrives.
     property var placeholderWindows: [
         {id: "session", label: i18n("Session (5h)")},
-        {id: "weekly", label: i18n("Weekly")}
+        {id: "weekly", label: i18n("7d")}
     ]
 
     function formatQuotaLabel(label) {
@@ -76,7 +76,7 @@ ColumnLayout {
                             text: windowsSection.formatQuotaLabel(modelData.label)
                             font.bold: true
                             font.pointSize: PlasmaCore.Theme.defaultFont.pointSize
-                            Layout.preferredWidth: PlasmaCore.Units.gridUnit * 6.6
+                            Layout.preferredWidth: PlasmaCore.Units.gridUnit * 4.6
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: Layout.preferredWidth
                             elide: Text.ElideRight
@@ -125,7 +125,7 @@ ColumnLayout {
                         spacing: PlasmaCore.Units.mediumSpacing
 
                         Item {
-                            Layout.preferredWidth: PlasmaCore.Units.gridUnit * 6.6
+                            Layout.preferredWidth: PlasmaCore.Units.gridUnit * 4.6
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: Layout.preferredWidth
                         }

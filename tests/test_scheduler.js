@@ -84,7 +84,7 @@ function snapshot(extra = {}) {
     return { ...failure(), status: 'ok', retryable: false, has_data: true,
         plan: 'Pro', used_percent: 72, left_percent: 28, cycle_elapsed_percent: 42.5,
         cycle_elapsed_days: 3, cycle_remaining_days: 4, reset_in: '4d', reset_formatted: 'Friday',
-        resets: [{ id: 'weekly', label: 'Weekly', kind: 'weekly', countdown: '4d',
+        resets: [{ id: 'weekly', label: '7d', kind: 'weekly', countdown: '4d',
             date: 'Friday', detail: '28%', is_urgent: false, remaining_seconds: 345600 }],
         allowed: false, limit_reached: true, updated_at: 111, updated_formatted: '12:34:56', ...extra };
 }
@@ -376,7 +376,7 @@ test('Codex dual-window snapshot validates, hydrates session metrics, and drives
         left_percent: 60,
         resets: [
             { id: 'session', label: 'Session (5h)', kind: 'session', countdown: '4h 30m', date: 'Thu 14:00', detail: '95%', is_urgent: false, remaining_seconds: 16200 },
-            { id: 'weekly', label: 'Weekly', kind: 'weekly', countdown: '4d', date: 'Friday', detail: '60%', is_urgent: false, remaining_seconds: 345600 }
+            { id: 'weekly', label: '7d', kind: 'weekly', countdown: '4d', date: 'Friday', detail: '60%', is_urgent: false, remaining_seconds: 345600 }
         ]
     };
     h.deliver(dualSnapshot);
@@ -398,7 +398,7 @@ test('Codex compact resets filter keeps only soonest credit and exposes extra cr
     const multiCreditSnapshot = {
         ...snapshot(),
         resets: [
-            { id: 'weekly', label: 'Weekly', kind: 'weekly', countdown: '4d', date: 'Friday', detail: '60%', is_urgent: false, remaining_seconds: 345600 },
+            { id: 'weekly', label: '7d', kind: 'weekly', countdown: '4d', date: 'Friday', detail: '60%', is_urgent: false, remaining_seconds: 345600 },
             { id: 'c1', label: 'Credit', kind: 'credit', countdown: '25d', date: 'Dec 1', detail: 'Expires', is_urgent: false, remaining_seconds: 2160000 },
             { id: 'c2', label: 'Credit', kind: 'credit', countdown: '26d', date: 'Dec 2', detail: 'Expires', is_urgent: false, remaining_seconds: 2246400 },
             { id: 'c3', label: 'Credit', kind: 'credit', countdown: '27d', date: 'Dec 3', detail: 'Expires', is_urgent: false, remaining_seconds: 2332800 },
@@ -426,7 +426,7 @@ test('Codex compact resets filter keeps only soonest credit and exposes extra cr
 });
 
 function claudeWindow(extra = {}) {
-    return { id: 'weekly', label: 'Weekly', used_percent: 18, left_percent: 82, window_seconds: 604800,
+    return { id: 'weekly', label: '7d', used_percent: 18, left_percent: 82, window_seconds: 604800,
         reset_in: '4d 6h 10m', reset_formatted: 'Fri, 30 Oct 20:00', remaining_seconds: 367800,
         time_left_percent: 60.8, time_left_text: '4.3d left', limit_reached: false, ...extra };
 }
@@ -476,7 +476,7 @@ test('Claude pairs gate placeholders, reset labels and per-window colors', () =>
     const modelExpression = windowsQml.match(/model: (windowsSection\.controller\.hasData .+)/)[1];
     const quotaExpression = windowsQml.match(/objectName: windowsSection\.namePrefix \+ "QuotaValue"\s+text: (.+)/)[1];
     const timeExpression = windowsQml.match(/objectName: windowsSection\.namePrefix \+ "TimeValue"\s+text: (.+)/)[1];
-    const placeholders = [{ id: 'session', label: 'Session (5h)' }, { id: 'weekly', label: 'Weekly' }];
+    const placeholders = [{ id: 'session', label: 'Session (5h)' }, { id: 'weekly', label: '7d' }];
     for (const h of [noData, live]) {
         h.context.windowsSection = { controller: h.root, namePrefix: 'claude', placeholderWindows: placeholders };
         h.context.pair = { live: h.root.hasData };
@@ -486,10 +486,10 @@ test('Claude pairs gate placeholders, reset labels and per-window colors', () =>
         i18n: (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text)
     }));
     assert.equal(formatQuota('Session (5h)'), '5h');
-    assert.equal(formatQuota('Weekly'), 'Weekly');
+    assert.equal(formatQuota('7d'), '7d');
     assert.equal(formatQuota('Gemini · 5h'), 'Gemini 5h');
-    assert.equal(formatQuota('Gemini · Weekly'), 'Gemini Weekly');
-    assert.equal(formatQuota('Argon · Weekly'), 'Argon Weekly');
+    assert.equal(formatQuota('Gemini · 7d'), 'Gemini 7d');
+    assert.equal(formatQuota('Argon · 7d'), 'Argon 7d');
 
     const models = evaluateBinding(windowsQml, modelExpression, noData);
     assert.equal(models, placeholders);
@@ -531,10 +531,10 @@ function agySnapshot(extra = {}) {
             { id: 'gemini_5h', label: 'Gemini · 5h', used_percent: 40.0, left_percent: 60,
               window_seconds: 18000, reset_in: '3h 0m', reset_formatted: 'Wed, 28 Oct 23:40',
               remaining_seconds: 10800, time_left_percent: 60.0, time_left_text: '3.0h left', limit_reached: false },
-            { id: 'gemini_weekly', label: 'Gemini · Weekly', used_percent: 15.0, left_percent: 85,
+            { id: 'gemini_weekly', label: 'Gemini · 7d', used_percent: 15.0, left_percent: 85,
               window_seconds: 604800, reset_in: '5d 0h 0m', reset_formatted: 'Sun, 01 Nov 20:00',
               remaining_seconds: 432000, time_left_percent: 71.4, time_left_text: '5.0d left', limit_reached: false },
-            { id: 'argon_weekly', label: 'Argon · Weekly', used_percent: 5.0, left_percent: 95,
+            { id: 'argon_weekly', label: 'Argon · 7d', used_percent: 5.0, left_percent: 95,
               window_seconds: 604800, reset_in: '4d 0h 0m', reset_formatted: 'Sat, 31 Oct 20:00',
               remaining_seconds: 345600, time_left_percent: 57.1, time_left_text: '4.0d left', limit_reached: false }
         ],
@@ -579,8 +579,8 @@ test('main refresh action and tooltip keep providers independent', () => {
     assert.equal(evaluateBinding(headerQml, enabled, agy), false);
     claude.deliver(claudeSnapshot({ updated_at: 222 }));
     agy.deliver(agySnapshot({ updated_at: 222 }));
-    assert.match(toolTip(claude.root), /^Claude: 36% left\nSession \(5h\): 36% left · resets 3h 12m\nWeekly: 82% left/);
-    assert.match(toolTip(agy.root), /^Antigravity: 60% left\nGemini · 5h: 60% left · resets 3h 0m\nGemini · Weekly: 85% left/);
+    assert.match(toolTip(claude.root), /^Claude: 36% left\nSession \(5h\): 36% left · resets 3h 12m\n7d: 82% left/);
+    assert.match(toolTip(agy.root), /^Antigravity: 60% left\nGemini · 5h: 60% left · resets 3h 0m\nGemini · 7d: 85% left/);
     assert.match(toolTip(codex.root), /^Codex: Showing saved quota/);
     assert.equal(codex.root.serverCooldownSeconds, 120); assert.equal(claude.root.serverCooldownSeconds, 0); assert.equal(agy.root.serverCooldownSeconds, 0);
 });

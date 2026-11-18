@@ -218,7 +218,7 @@ def build_snapshot(data, credits_list):
     # Weekly Quota Window
     resets.append({
         "id": "reset_weekly",
-        "label": "Weekly",
+        "label": "7d",
         "kind": "weekly",
         "countdown": reset_in_str,
         "date": reset_formatted,

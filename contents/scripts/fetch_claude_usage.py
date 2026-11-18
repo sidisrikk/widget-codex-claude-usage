@@ -25,9 +25,9 @@ EXPIRED_MESSAGE = "Claude token expired. Open Claude Code to refresh it."
 # (response key, window id, label, window length in seconds)
 WINDOWS = (
     ("five_hour", "session", "Session (5h)", 5 * 3600),
-    ("seven_day", "weekly", "Weekly", 7 * 86400),
-    ("seven_day_sonnet", "weekly_sonnet", "Weekly Sonnet", 7 * 86400),
-    ("seven_day_opus", "weekly_opus", "Weekly Opus", 7 * 86400),
+    ("seven_day", "weekly", "7d", 7 * 86400),
+    ("seven_day_sonnet", "weekly_sonnet", "7d Sonnet", 7 * 86400),
+    ("seven_day_opus", "weekly_opus", "7d Opus", 7 * 86400),
 )
 
 
@@ -79,7 +79,7 @@ def build_snapshot(data, plan):
                     and isinstance(model, dict) and model.get("display_name") == "Fable"
                     and scope.get("surface") is None and number(percent) and 0 <= percent <= 100):
                 raw = {"utilization": percent, "resets_at": limit.get("resets_at")}
-                windows.append(build_window(raw, "weekly_fable", "Weekly Fable", 7 * 86400, now_utc))
+                windows.append(build_window(raw, "weekly_fable", "7d Fable", 7 * 86400, now_utc))
                 break
     if not any(window["id"] in ("session", "weekly") for window in windows):
         raise ValueError("No session or weekly usage window")

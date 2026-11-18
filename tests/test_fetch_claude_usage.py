@@ -126,6 +126,7 @@ class FetchClaudeUsageTests(unittest.TestCase):
         self.assertEqual(session["reset_in"], "2h 0m")
         self.assertEqual(session["time_left_percent"], 40.0)
         self.assertEqual(session["time_left_text"], "2.0h left")
+        self.assertEqual(weekly["label"], "7d")
         self.assertEqual(weekly["left_percent"], 82)
         self.assertEqual(weekly["remaining_seconds"], 3 * 86400)
         self.assertEqual(weekly["time_left_text"], "3.0d left")
@@ -174,7 +175,7 @@ class FetchClaudeUsageTests(unittest.TestCase):
         self.assertEqual([w["id"] for w in result["windows"]], ["session", "weekly", "weekly_fable"])
         window = result["windows"][-1]
         self.assertEqual((window["label"], window["used_percent"], window["left_percent"]),
-                         ("Weekly Fable", 95, 5))
+                         ("7d Fable", 95, 5))
         self.assertEqual((window["remaining_seconds"], window["reset_in"]), (86400, "1d 0h 0m"))
         self.assertEqual(result["left_percent"], 5)
         self.assertTrue(backend.valid_cached_snapshot(result))

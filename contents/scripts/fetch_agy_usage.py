@@ -28,8 +28,8 @@ SIGN_IN_MESSAGE = "Antigravity sign-in required. Run 'agy' and sign in."
 
 # Display order: (window id, label, window length in seconds)
 GEMINI_5H = ("gemini_5h", "Gemini · 5h", 5 * 3600)
-GEMINI_WEEKLY = ("gemini_weekly", "Gemini · Weekly", 7 * 86400)
-ARGON_WEEKLY = ("argon_weekly", "Argon · Weekly", 7 * 86400)
+GEMINI_WEEKLY = ("gemini_weekly", "Gemini · 7d", 7 * 86400)
+ARGON_WEEKLY = ("argon_weekly", "Argon · 7d", 7 * 86400)
 ORDER = (GEMINI_5H[0], GEMINI_WEEKLY[0], ARGON_WEEKLY[0])
 
 
