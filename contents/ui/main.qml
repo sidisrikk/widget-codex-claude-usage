@@ -8,6 +8,7 @@ Item {
     // Applet configuration defaults
     property int refreshInterval: Plasmoid.configuration.refreshInterval || 600
     property bool showPercentageLeft: Plasmoid.configuration.showPercentageLeft !== undefined ? Plasmoid.configuration.showPercentageLeft : true
+    property bool showAllResets: Plasmoid.configuration.showAllResets !== undefined ? Plasmoid.configuration.showAllResets : true
     property int warningThreshold: Plasmoid.configuration.warningThreshold || 20
 
     // Independent per-provider state; each section refreshes only its own controller.

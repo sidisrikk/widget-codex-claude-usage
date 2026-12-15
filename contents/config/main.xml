@@ -12,6 +12,9 @@
     <entry name="showPercentageLeft" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="showAllResets" type="Bool">
+      <default>true</default>
+    </entry>
     <entry name="warningThreshold" type="Int">
       <default>20</default>
     </entry>

@@ -8,6 +8,7 @@ Kirigami.FormLayout {
 
     property alias cfg_refreshInterval: intervalSpinBox.value
     property alias cfg_showPercentageLeft: showLeftCheckBox.checked
+    property alias cfg_showAllResets: showAllResetsCheckBox.checked
     property alias cfg_warningThreshold: warningSpinBox.value
 
     anchors {
@@ -19,6 +20,11 @@ Kirigami.FormLayout {
         id: showLeftCheckBox
         Kirigami.FormData.label: i18n("Display:")
         text: i18n("Show percentage remaining (uncheck to show percentage used)")
+    }
+
+    CheckBox {
+        id: showAllResetsCheckBox
+        text: i18n("Show \"All Resets\" section")
     }
 
     SpinBox {

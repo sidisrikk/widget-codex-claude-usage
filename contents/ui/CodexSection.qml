@@ -333,6 +333,7 @@ ColumnLayout {
 
     // Section header for Resets
     RowLayout {
+        visible: root.showAllResets
         Layout.fillWidth: true
 
         PlasmaComponents.Label {
@@ -356,8 +357,9 @@ ColumnLayout {
     ListView {
         id: resetsView
         objectName: "resetsView"
+        visible: root.showAllResets
         Layout.fillWidth: true
-        Layout.minimumHeight: codexSection.resetRowHeight * Math.max(1, count) + spacing * Math.max(0, count - 1)
+        Layout.minimumHeight: visible ? (codexSection.resetRowHeight * Math.max(1, count) + spacing * Math.max(0, count - 1)) : 0
         Layout.preferredHeight: Layout.minimumHeight
         Layout.maximumHeight: Layout.minimumHeight
         Layout.minimumWidth: 0
