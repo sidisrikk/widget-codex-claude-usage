@@ -1,51 +1,135 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import org.kde.plasma.core 2.0 as PlasmaCore
+import org.kde.plasma.components 3.0 as PlasmaComponents
 
-// Popup: Codex, Claude and Antigravity sections shown together, each with its own header and refresh.
+// Popup: one tooltip-style table (one row per quota window, grouped by provider),
+// then Codex resets and one status footer.
+// The popup asks for its full content height; when the host gives less (System Tray), content scrolls.
 Item {
     id: fullRoot
 
-    Layout.minimumWidth: PlasmaCore.Units.gridUnit * 22
-    Layout.minimumHeight: mainCol.implicitHeight + PlasmaCore.Units.largeSpacing * 2
+    readonly property real padding: root.inSystemTray ? PlasmaCore.Units.smallSpacing : PlasmaCore.Units.largeSpacing
+    readonly property real contentHeight: mainCol.implicitHeight + padding * 2
+
+    // Shared table columns: every row uses the same widths, so all providers line up.
+    readonly property real colGap: PlasmaCore.Units.smallSpacing * 1.5
+    readonly property real rowGap: PlasmaCore.Units.smallSpacing / 2
+    readonly property real nameWidth: PlasmaCore.Units.gridUnit * 5.6
+    readonly property real tagWidth: PlasmaCore.Units.gridUnit * 1.8
+    readonly property real timeWidth: PlasmaCore.Units.gridUnit * 5.2
+    readonly property real buttonWidth: PlasmaCore.Units.iconSizes.small + PlasmaCore.Units.smallSpacing * 2
+
+    Layout.minimumWidth: PlasmaCore.Units.gridUnit * 24
+    Layout.minimumHeight: Math.min(contentHeight, PlasmaCore.Units.gridUnit * 12)
     Layout.preferredWidth: Layout.minimumWidth
-    Layout.preferredHeight: Layout.minimumHeight
+    Layout.preferredHeight: contentHeight
     implicitWidth: Layout.preferredWidth
     implicitHeight: Layout.preferredHeight
 
-    ColumnLayout {
-        id: mainCol
+    PlasmaComponents.ScrollView {
+        id: scrollView
         anchors.fill: parent
-        anchors.margins: PlasmaCore.Units.largeSpacing
-        spacing: PlasmaCore.Units.largeSpacing
+        // Avoid Qt 5.15 horizontal scrollbar artifact (QTBUG-83890)
+        PlasmaComponents.ScrollBar.horizontal.policy: PlasmaComponents.ScrollBar.AlwaysOff
+        contentWidth: availableWidth
 
-        CodexSection {
-            objectName: "codexSection"
-        }
+        Flickable {
+            id: flickable
+            objectName: "popupFlickable"
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentHeight: fullRoot.contentHeight
 
-        WindowsSection {
-            objectName: "claudeSection"
-            namePrefix: "claude"
-            controller: root.claude
-            iconSource: Qt.resolvedUrl("../icons/claude.svg")
-            title: i18n("Claude Usage")
-            placeholderWindows: [
-                {id: "session", label: i18n("Session (5h)")},
-                {id: "weekly", label: i18n("7d")}
-            ]
-        }
+            // Content shrinks when resets hide or windows disappear: never leave a blank scroll gap.
+            onContentHeightChanged: {
+                var maxY = Math.max(0, contentHeight - height);
+                if (contentY > maxY) {
+                    contentY = maxY;
+                }
+            }
 
-        WindowsSection {
-            objectName: "agySection"
-            namePrefix: "agy"
-            controller: root.agy
-            iconSource: Qt.resolvedUrl("../icons/antigravity.svg")
-            title: i18n("Antigravity Usage")
-            placeholderWindows: [
-                {id: "gemini_5h", label: i18n("Gemini · 5h")},
-                {id: "gemini_weekly", label: i18n("Gemini · 7d")},
-                {id: "argon_weekly", label: i18n("Argon · 7d")}
-            ]
+            ColumnLayout {
+                id: mainCol
+                x: fullRoot.padding
+                y: fullRoot.padding
+                width: flickable.width - fullRoot.padding * 2
+                height: implicitHeight
+                spacing: PlasmaCore.Units.smallSpacing
+
+                // Column headers, aligned with the row columns.
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: PlasmaCore.Units.smallSpacing / 2
+                    Layout.rightMargin: PlasmaCore.Units.smallSpacing / 2
+                    spacing: fullRoot.colGap
+
+                    Item {
+                        Layout.preferredWidth: fullRoot.nameWidth + fullRoot.colGap + fullRoot.tagWidth
+                        Layout.preferredHeight: 1
+                    }
+
+                    PlasmaComponents.Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: i18n("Quota left")
+                        font.pointSize: PlasmaCore.Theme.smallestFont.pointSize
+                        opacity: 0.7
+                        elide: Text.ElideRight
+                    }
+
+                    PlasmaComponents.Label {
+                        Layout.preferredWidth: fullRoot.timeWidth
+                        horizontalAlignment: Text.AlignRight
+                        text: i18n("Reset In")
+                        font.pointSize: PlasmaCore.Theme.smallestFont.pointSize
+                        opacity: 0.7
+                        elide: Text.ElideRight
+                    }
+
+                    Item {
+                        Layout.preferredWidth: fullRoot.buttonWidth
+                        Layout.preferredHeight: 1
+                    }
+                }
+
+                CodexSection {
+                    objectName: "codexSection"
+                }
+
+                WindowsSection {
+                    objectName: "claudeSection"
+                    namePrefix: "claude"
+                    controller: root.claude
+                    iconSource: Qt.resolvedUrl("../icons/claude.png")
+                    title: i18n("Claude")
+                    placeholderWindows: [
+                        {id: "session", label: i18n("Session (5h)")},
+                        {id: "weekly", label: i18n("7d")}
+                    ]
+                }
+
+                WindowsSection {
+                    objectName: "agySection"
+                    namePrefix: "agy"
+                    controller: root.agy
+                    iconSource: Qt.resolvedUrl("../icons/antigravity.png")
+                    title: i18n("Antigravity")
+                    placeholderWindows: [
+                        {id: "gemini_5h", label: i18n("Gemini · 5h")},
+                        {id: "gemini_weekly", label: i18n("Gemini · 7d")},
+                        {id: "argon_weekly", label: i18n("Argon · 7d")}
+                    ]
+                }
+
+                CodexResets {
+                    objectName: "codexResets"
+                    visible: root.showAllResets
+                    Layout.topMargin: PlasmaCore.Units.smallSpacing
+                }
+
+                StatusFooter {}
+            }
         }
     }
 }
