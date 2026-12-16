@@ -49,6 +49,7 @@ Item {
     // Real millisecond deadlines avoid QML int overflow for long Retry-After values.
     property real nextRefreshAt: 0
     property real serverCooldownUntil: 0
+    property real lastRefreshAt: 0
     property real clockNow: Date.now()
     readonly property real nextRefreshSeconds: nextRefreshAt > 0 ? Math.max(0, Math.ceil((nextRefreshAt - clockNow) / 1000)) : 0
     readonly property real serverCooldownSeconds: Math.max(0, Math.ceil((serverCooldownUntil - clockNow) / 1000))
@@ -134,6 +135,7 @@ Item {
         }
         pollTimer.stop();
         controller.nextRefreshAt = 0;
+        controller.lastRefreshAt = controller.clockNow;
         controller.isRefreshing = true;
         var scriptUrl = Qt.resolvedUrl("../scripts/" + controller.scriptName).toString();
         // QUrl strings escape spaces and other characters; decode before shell quoting.
@@ -141,6 +143,15 @@ Item {
         controller.activeUsageSource = "python3 " + controller.shellQuote(scriptPath);
         executableSource.connectSource(controller.activeUsageSource);
         return true;
+    }
+
+    function refreshIfStale(minAgeMs) {
+        controller.clockNow = Date.now();
+        var elapsed = controller.clockNow - controller.lastRefreshAt;
+        if (controller.lastRefreshAt > 0 && elapsed >= 0 && elapsed < minAgeMs) {
+            return false;
+        }
+        return controller.refreshUsage();
     }
 
     function shellQuote(value) {
