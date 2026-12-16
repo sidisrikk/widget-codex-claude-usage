@@ -8,10 +8,11 @@ MouseArea {
     id: compactRoot
 
     readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
+    readonly property bool inSystemTray: root.inSystemTray
     readonly property var gauges: [
         {usage: root.codex, icon: Qt.resolvedUrl("../icons/codex.png")},
-        {usage: root.claude, icon: Qt.resolvedUrl("../icons/claude.svg")},
-        {usage: root.agy, icon: Qt.resolvedUrl("../icons/antigravity.svg")}
+        {usage: root.claude, icon: Qt.resolvedUrl("../icons/claude.png")},
+        {usage: root.agy, icon: Qt.resolvedUrl("../icons/antigravity.png")}
     ]
     readonly property bool showNotice: root.providers.some(function(usage) {
         return usage.status !== "ok" || !usage.hasData || usage.isRefreshing;
@@ -24,24 +25,38 @@ MouseArea {
     hoverEnabled: true
     activeFocusOnTab: true
     cursorShape: Qt.PointingHandCursor
+    onEntered: root.refreshStale(60000)
 
     PlasmaComponents.ToolTip {
         text: root.providers.map(function(usage) { return usage.displayName + ": " + usage.noticeText; }).join("\n")
-        visible: compactRoot.containsMouse && compactRoot.showNotice
+        visible: !compactRoot.inSystemTray && compactRoot.containsMouse && compactRoot.showNotice
     }
 
     onClicked: {
         Plasmoid.expanded = !Plasmoid.expanded
     }
 
-    Layout.minimumWidth: isVertical ? PlasmaCore.Units.gridUnit * 2 : contentGrid.implicitWidth + PlasmaCore.Units.smallSpacing * 2
-    Layout.minimumHeight: isVertical ? contentGrid.implicitHeight + PlasmaCore.Units.smallSpacing * 2 : PlasmaCore.Units.gridUnit * 2
+    Layout.minimumWidth: inSystemTray ? PlasmaCore.Units.iconSizes.small : (isVertical ? PlasmaCore.Units.gridUnit * 2 : contentGrid.implicitWidth + PlasmaCore.Units.smallSpacing * 2)
+    Layout.minimumHeight: inSystemTray ? PlasmaCore.Units.iconSizes.small : (isVertical ? contentGrid.implicitHeight + PlasmaCore.Units.smallSpacing * 2 : PlasmaCore.Units.gridUnit * 2)
     Layout.preferredWidth: Layout.minimumWidth
     Layout.preferredHeight: Layout.minimumHeight
+
+    Image {
+        id: trayIcon
+        objectName: "trayIcon"
+        visible: compactRoot.inSystemTray
+        anchors.fill: parent
+        source: Qt.resolvedUrl("../icons/app-icon.svg")
+        sourceSize.width: Math.max(width, PlasmaCore.Units.iconSizes.small)
+        sourceSize.height: Math.max(height, PlasmaCore.Units.iconSizes.small)
+        fillMode: Image.PreserveAspectFit
+        smooth: true
+    }
 
     // One ring + percentage per provider: side by side on horizontal panels, stacked on vertical ones.
     GridLayout {
         id: contentGrid
+        visible: !compactRoot.inSystemTray
         anchors.centerIn: parent
         flow: compactRoot.isVertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
         rows: compactRoot.isVertical ? compactRoot.gauges.length : 1
