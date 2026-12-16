@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="headGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="eyeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Antenna -->
+  <rect x="29.5" y="10" width="5" height="7" rx="2" fill="#94a3b8"/>
+  <circle cx="32" cy="8" r="4.5" fill="#38bdf8"/>
+
+  <!-- Side ear pods -->
+  <rect x="4" y="28" width="6" height="14" rx="3" fill="#64748b"/>
+  <rect x="54" y="28" width="6" height="14" rx="3" fill="#64748b"/>
+
+  <!-- Robot head -->
+  <rect x="10" y="16" width="44" height="40" rx="11" fill="url(#headGrad)" stroke="#cbd5e1" stroke-width="2.5"/>
+
+  <!-- Visor -->
+  <rect x="16" y="23" width="32" height="17" rx="5" fill="#0f172a"/>
+
+  <!-- Eyes -->
+  <circle cx="25" cy="31.5" r="4.2" fill="url(#eyeGrad)"/>
+  <circle cx="39" cy="31.5" r="4.2" fill="url(#eyeGrad)"/>
+  <circle cx="23.8" cy="30.2" r="1.3" fill="#ffffff" opacity="0.85"/>
+  <circle cx="37.8" cy="30.2" r="1.3" fill="#ffffff" opacity="0.85"/>
+
+  <!-- 3-bar usage meter mouth -->
+  <rect x="18" y="45" width="8" height="4.5" rx="2.2" fill="#4ade80"/>
+  <rect x="28" y="45" width="8" height="4.5" rx="2.2" fill="#fb923c"/>
+  <rect x="38" y="45" width="8" height="4.5" rx="2.2" fill="#60a5fa"/>
+</svg>
