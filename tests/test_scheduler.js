@@ -6,8 +6,10 @@ const { execFileSync } = require('node:child_process');
 const qml = fs.readFileSync('contents/ui/UsageController.qml', 'utf8');
 const mainQml = fs.readFileSync('contents/ui/main.qml', 'utf8');
 const fullQml = fs.readFileSync('contents/ui/CodexSection.qml', 'utf8');
+const resetsQml = fs.readFileSync('contents/ui/CodexResets.qml', 'utf8');
 const windowsQml = fs.readFileSync('contents/ui/WindowsSection.qml', 'utf8');
-const headerQml = fs.readFileSync('contents/ui/SectionHeader.qml', 'utf8');
+const cardQml = fs.readFileSync('contents/ui/UsageWindowCard.qml', 'utf8');
+const barQml = fs.readFileSync('contents/ui/QuotaTimeBar.qml', 'utf8');
 const compactQml = fs.readFileSync('contents/ui/CompactRepresentation.qml', 'utf8');
 
 function block(start, source = qml) {
@@ -73,6 +75,21 @@ function harness(provider = 'codex') {
 
 function evaluateBinding(source, expression, h) {
     return vm.runInContext(`(function() { return (${expression}); })()`, h.context);
+}
+
+function windowCardBindings(h, source, start) {
+    const bindings = block(start, source);
+    h.context.card = {};
+    for (const name of ['hasData', 'fullLabel', 'quotaPercent', 'timePercent', 'timeText', 'resetDate']) {
+        const expression = bindings.match(new RegExp(`\\b${name}: (.+)`))[1];
+        const value = evaluateBinding(source, expression, h);
+        h.context.card[name] = value;
+        h.context[name] = value;
+    }
+    const detail = cardQml.match(/readonly property string detailText: ([\s\S]+?)\n    readonly /)[1];
+    h.context.card.detailText = vm.runInContext(`(function() { with (card) { return (${detail}); } })()`, h.context);
+    return [...cardQml.matchAll(/text: (card\.hasData .+)/g)]
+        .map(match => evaluateBinding(cardQml, match[1], h));
 }
 
 function failure(extra = {}) {
@@ -309,8 +326,9 @@ test('stale and unavailable notices, cooldown button, compact quota guards, and 
     h.root.refreshUsage(); h.deliver(failure({ status: 'error', retry_after_seconds: 30 }));
     assert.match(h.root.noticeText, /Showing saved quota from saved@111/);
     assert.match(h.root.noticeText, /Retry in 30 seconds/);
-    const enabled = headerQml.match(/enabled: (.+)/)[1];
-    assert.equal(evaluateBinding(fullQml, enabled, h), false);
+    const enabled = cardQml.match(/enabled: (.+)/)[1];
+    h.context.card = { firstRow: true, controller: h.root };
+    assert.equal(evaluateBinding(cardQml, enabled, h), false);
     h.advance(10000); h.clock();
     assert.match(h.root.noticeText, /Retry in 20 seconds/);
     assert.match(h.root.noticeText, /Server cooldown: refresh available in 20 seconds/);
@@ -323,19 +341,20 @@ test('stale and unavailable notices, cooldown button, compact quota guards, and 
         .replace(/usage\./g, 'controller.');
     assert.equal(evaluateBinding(compactQml, displayExpression, noData), 0);
     assert.equal(evaluateBinding(compactQml, displayExpression, h), 28);
-    for (const [name, liveValue] of [['quotaValue', '28% left'], ['timeValue', '4d left']]) {
-        const expression = fullQml.match(new RegExp(`objectName: "${name}"\\s+text: (.+)`))[1];
-        assert.equal(evaluateBinding(fullQml, expression, noData), '—');
-        assert.equal(evaluateBinding(fullQml, expression, h), liveValue);
-    }
-    for (const [name, liveWidth] of [['quotaFill', 28], ['timeFill', 57.5]]) {
-        const expression = fullQml.match(new RegExp(`objectName: "${name}"[\\s\\S]*?width: (.+)`))[1];
-        const timeExpression = fullQml.match(/readonly property real timeRemainingPercent: (.+)/)[1];
-        for (const [state, expected] of [[noData, 0], [h, liveWidth]]) {
-            state.context.parent = { height: 8, width: 100,
-                timeRemainingPercent: evaluateBinding(fullQml, timeExpression, state) };
-            assert.ok(Math.abs(evaluateBinding(fullQml, expression, state) - expected) < 1e-9);
+    const cycleCard = fullQml.indexOf('UsageWindowCard {', fullQml.indexOf('objectName: "sessionCard"'));
+    const widths = [...barQml.matchAll(/width: (track\.width .+)/g)];
+    assert.equal(widths.length, 2); // Quota half, then time half.
+    for (const [state, expectedLabels, expectedWidths] of [
+        [noData, ['', '—'], [0, 0]],
+        [h, ['7d · 28% quota left\nResets: Friday', '4d'], [28, 57.5]]
+    ]) {
+        assert.deepEqual(windowCardBindings(state, fullQml, cycleCard), expectedLabels);
+        state.context.track = { width: 100 };
+        for (const name of ['quotaPercent', 'timePercent']) {
+            const expression = cardQml.match(new RegExp(`\\b${name}: (card\\.hasData .+)`))[1];
+            state.context.track[name] = evaluateBinding(cardQml, expression, state);
         }
+        assert.deepEqual(widths.map(match => evaluateBinding(barQml, match[1], state)), expectedWidths);
     }
     noData.root.isRefreshing = true;
     assert.match(noData.root.noticeText, /Quota unavailable/);
@@ -348,11 +367,14 @@ test('stale and unavailable notices, cooldown button, compact quota guards, and 
     assert.doesNotMatch(h.root.noticeText, /Retry in/);
     h.deliver(snapshot());
     assert.doesNotMatch(h.root.noticeText, /saved@|Retry in|Server cooldown/);
-    assert.equal(evaluateBinding(fullQml, enabled, h), true);
+    h.context.card = { firstRow: true, controller: h.root };
+    assert.equal(evaluateBinding(cardQml, enabled, h), true);
+    h.context.card = { firstRow: false, controller: h.root };
+    assert.equal(evaluateBinding(cardQml, enabled, h), false); // Later rows never refresh.
 });
 
 test('null reset remaining_seconds is unknown, not expired', () => {
-    const tooltipBlock = fullQml.slice(fullQml.indexOf('text: {', fullQml.indexOf('PlasmaComponents.ToolTip')));
+    const tooltipBlock = resetsQml.slice(resetsQml.indexOf('text: {', resetsQml.indexOf('PlasmaComponents.ToolTip')));
     const expression = tooltipBlock.match(/var isExp = (.*);/)[1];
     const context = vm.createContext({ modelData: { countdown: 'Unknown', remaining_seconds: null } });
     assert.equal(vm.runInContext(expression, context), false);
@@ -387,10 +409,8 @@ test('Codex dual-window snapshot validates, hydrates session metrics, and drives
     assert.equal(h.root.weeklyLeftPercent, 60);
     assert.equal(h.root.leftPercent, 60);
 
-    const sessionQuotaExpr = fullQml.match(/objectName: "sessionQuotaValue"\s+text: (.+)/)[1];
-    assert.equal(evaluateBinding(fullQml, sessionQuotaExpr, h), '95% left');
-    const sessionTimeExpr = fullQml.match(/objectName: "sessionTimeValue"\s+text: (.+)/)[1];
-    assert.equal(evaluateBinding(fullQml, sessionTimeExpr, h), '4.5h left');
+    const sessionCard = fullQml.indexOf('UsageWindowCard {');
+    assert.deepEqual(windowCardBindings(h, fullQml, sessionCard), ['Session (5h) · 95% quota left\nResets: Thu 14:00', '4h 30m']);
 });
 
 test('Codex compact resets filter keeps only soonest credit and exposes extra credits in tooltip', () => {
@@ -406,13 +426,13 @@ test('Codex compact resets filter keeps only soonest credit and exposes extra cr
     };
     h.deliver(multiCreditSnapshot);
 
-    const compactExpr = block(fullQml.indexOf('readonly property var compactResets:'), fullQml);
+    const compactExpr = block(resetsQml.indexOf('readonly property var compactResets:'), resetsQml);
     const compactList = vm.runInContext(`(function() { ${compactExpr} })()`, h.context);
     assert.equal(compactList.length, 2); // 1 weekly + 1 soonest credit
     assert.equal(compactList[0].id, 'weekly');
     assert.equal(compactList[1].id, 'c1');
 
-    const hiddenExpr = block(fullQml.indexOf('readonly property var hiddenCredits:'), fullQml);
+    const hiddenExpr = block(resetsQml.indexOf('readonly property var hiddenCredits:'), resetsQml);
     const hiddenList = vm.runInContext(`(function() { ${hiddenExpr} })()`, h.context);
     assert.equal(hiddenList.length, 2); // c2 and c3
     assert.equal(hiddenList[0].id, 'c2');
@@ -420,9 +440,9 @@ test('Codex compact resets filter keeps only soonest credit and exposes extra cr
 
     // Verify label displays (+2)
     h.context.modelData = compactList[1];
-    h.context.codexSection = { hiddenCredits: hiddenList };
-    const labelExpr = fullQml.match(/objectName: "resetLabel"\s+text: (.+)/)[1];
-    assert.equal(evaluateBinding(fullQml, labelExpr, h), 'Credit (+2)');
+    h.context.codexResets = { hiddenCredits: hiddenList };
+    const labelExpr = resetsQml.match(/objectName: "resetLabel"\s+text: (.+)/)[1];
+    assert.equal(evaluateBinding(resetsQml, labelExpr, h), 'Credit (+2)');
 });
 
 function claudeWindow(extra = {}) {
@@ -474,17 +494,20 @@ test('Claude pairs gate placeholders, reset labels and per-window colors', () =>
     const noData = claudeHarness(); noData.startup(); noData.deliver(failure({ status: 'auth_expired', retryable: false }));
     const live = claudeHarness(); live.startup(); live.deliver(claudeSnapshot());
     const modelExpression = windowsQml.match(/model: (windowsSection\.controller\.hasData .+)/)[1];
-    const quotaExpression = windowsQml.match(/objectName: windowsSection\.namePrefix \+ "QuotaValue"\s+text: (.+)/)[1];
-    const timeExpression = windowsQml.match(/objectName: windowsSection\.namePrefix \+ "TimeValue"\s+text: (.+)/)[1];
+    const windowCard = windowsQml.indexOf('delegate: UsageWindowCard');
     const placeholders = [{ id: 'session', label: 'Session (5h)' }, { id: 'weekly', label: '7d' }];
-    for (const h of [noData, live]) {
-        h.context.windowsSection = { controller: h.root, namePrefix: 'claude', placeholderWindows: placeholders };
-        h.context.pair = { live: h.root.hasData };
-    }
     const formatQuotaExpr = block(windowsQml.indexOf('function formatQuotaLabel(label) {'), windowsQml);
     const formatQuota = vm.runInContext(`(function(label) { ${formatQuotaExpr} })`, vm.createContext({
         i18n: (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text)
     }));
+    const shortTagExpr = block(windowsQml.indexOf('function shortTag(label) {'), windowsQml);
+    const shortTag = vm.runInContext(`(function(label) { ${shortTagExpr} })`, vm.createContext({ formatQuotaLabel: formatQuota }));
+    for (const h of [noData, live]) {
+        h.context.windowsSection = { controller: h.root, namePrefix: 'claude', placeholderWindows: placeholders,
+            formatQuotaLabel: formatQuota, shortTag };
+    }
+    assert.deepEqual(['Session (5h)', '7d', '7d Sonnet', '7d Fable', 'Gemini · 5h', 'Gemini · 7d', 'Argon · 7d'].map(shortTag),
+        ['5h', '7d', '7d', '7d', '5h', '7d', '7d']);
     assert.equal(formatQuota('Session (5h)'), '5h');
     assert.equal(formatQuota('7d'), '7d');
     assert.equal(formatQuota('Gemini · 5h'), 'Gemini 5h');
@@ -497,19 +520,16 @@ test('Claude pairs gate placeholders, reset labels and per-window colors', () =>
     assert.equal(noData.root.statusSummary, 'Sign-in required');
     for (const modelData of models) {
         noData.context.modelData = modelData;
-        for (const expression of [quotaExpression, timeExpression]) {
-            assert.equal(evaluateBinding(windowsQml, expression, noData), '—');
-        }
+        assert.deepEqual(windowCardBindings(noData, windowsQml, windowCard), ['', '—']);
     }
-    const expected = [['36% left', '3.2h left'], ['82% left', '4.3d left']];
+    const expected = ['3h 12m', '4d 6h 10m']; // Reset In column, as in the hover tooltip.
     evaluateBinding(windowsQml, modelExpression, live).forEach((modelData, index) => {
         live.context.modelData = modelData;
-        assert.deepEqual([quotaExpression, timeExpression]
-            .map(expression => evaluateBinding(windowsQml, expression, live)), expected[index]);
+        assert.equal(windowCardBindings(live, windowsQml, windowCard)[1], expected[index]);
+        assert.equal(live.context.card.quotaPercent, modelData.left_percent);
     });
-    const tooltipExpr = windowsQml.match(/text: pair\.live && modelData\.reset_formatted !== "--"\s+\?\s+(.+?)\s+:\s+""/)[1];
     live.context.modelData = claudeWindow({ reset_formatted: 'Fri, 30 Oct 20:00' });
-    assert.equal(evaluateBinding(windowsQml, tooltipExpr, live), 'Resets: Fri, 30 Oct 20:00');
+    assert.equal(windowCardBindings(live, windowsQml, windowCard)[0], '7d · 82% quota left\nResets: Fri, 30 Oct 20:00');
     assert.equal(live.root.colorFor(82, false), '#2ecc71');
     assert.equal(live.root.colorFor(36, false), '#f39c12');
     assert.equal(live.root.colorFor(20, false), '#e74c3c');
@@ -561,28 +581,130 @@ test('main refresh action and tooltip keep providers independent', () => {
     const main = vm.createContext({ codexUsage: codex.root, claudeUsage: claude.root, agyUsage: agy.root,
         i18n: (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text) });
     const refreshAll = vm.runInContext(`(function() {${block(mainQml.indexOf('function action_refresh'), mainQml)}})`, main);
+    main.providerSummary = vm.runInContext(`(function(usage) {${block(mainQml.indexOf('function providerSummary'), mainQml)}})`, main);
     const toolTip = vm.runInContext(`(function(usage) {${block(mainQml.indexOf('function providerToolTip'), mainQml)}})`, main);
-    const enabled = headerQml.match(/enabled: (.+)/)[1];
-    codex.context.header = { controller: codex.root };
-    claude.context.header = { controller: claude.root };
-    agy.context.header = { controller: agy.root };
-    assert.equal(evaluateBinding(headerQml, enabled, codex), false);
-    assert.equal(evaluateBinding(headerQml, enabled, claude), true);
-    assert.equal(evaluateBinding(headerQml, enabled, agy), true);
+    const enabled = cardQml.match(/enabled: (.+)/)[1];
+    codex.context.card = { firstRow: true, controller: codex.root };
+    claude.context.card = { firstRow: true, controller: claude.root };
+    agy.context.card = { firstRow: true, controller: agy.root };
+    assert.equal(evaluateBinding(cardQml, enabled, codex), false);
+    assert.equal(evaluateBinding(cardQml, enabled, claude), true);
+    assert.equal(evaluateBinding(cardQml, enabled, agy), true);
     refreshAll();
     assert.equal(codex.launches.length, 2); assert.equal(codex.root.isRefreshing, false);
     assert.equal(claude.launches.length, 2); assert.equal(claude.root.isRefreshing, true);
     assert.equal(agy.launches.length, 2); assert.equal(agy.root.isRefreshing, true);
     assert.match(claude.launches[1], /fetch_claude_usage\.py/);
     assert.match(agy.launches[1], /fetch_agy_usage\.py/);
-    assert.equal(evaluateBinding(headerQml, enabled, claude), false);
-    assert.equal(evaluateBinding(headerQml, enabled, agy), false);
+    assert.equal(evaluateBinding(cardQml, enabled, claude), false);
+    assert.equal(evaluateBinding(cardQml, enabled, agy), false);
     claude.deliver(claudeSnapshot({ updated_at: 222 }));
     agy.deliver(agySnapshot({ updated_at: 222 }));
-    assert.match(toolTip(claude.root), /^Claude: 36% left\nSession \(5h\): 36% left · resets 3h 12m\n7d: 82% left/);
-    assert.match(toolTip(agy.root), /^Antigravity: 60% left\nGemini · 5h: 60% left · resets 3h 0m\nGemini · 7d: 85% left/);
+    assert.equal(toolTip(claude.root), 'Claude: 36% left · 5h resets 3h 12m');
+    assert.equal(toolTip(agy.root), 'Antigravity: 60% left · 5h resets 3h 0m');
     assert.match(toolTip(codex.root), /^Codex: Showing saved quota/);
     assert.equal(codex.root.serverCooldownSeconds, 120); assert.equal(claude.root.serverCooldownSeconds, 0); assert.equal(agy.root.serverCooldownSeconds, 0);
+});
+
+test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7d)', () => {
+    const tooltipQml = fs.readFileSync('contents/ui/Tooltip.qml', 'utf8');
+    assert.equal((tooltipQml.match(/QuotaTimeBar \{/g) || []).length, 1);
+    assert.match(tooltipQml, /quotaPercent: .*row\.info\.quotaLeft/);
+    assert.match(tooltipQml, /timePercent: .*row\.info\.timeLeftPct/);
+    assert.doesNotMatch(tooltipQml, /i18n\("Provider"\)/);
+
+    const main = vm.createContext({
+        i18n: (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text)
+    });
+    const rawSummary = vm.runInContext(`(function(usage) {${block(mainQml.indexOf('function providerSummary'), mainQml)}})`, main);
+    const summary = usage => ({ ...rawSummary(usage) });
+
+    // Codex with 5h session prefers 5h; without 5h falls back to 7d.
+    const codex5h = harness(); codex5h.startup();
+    codex5h.deliver(snapshot({ has_session: true, session_used_percent: 72, session_left_percent: 28,
+        session_reset_in: '2h 15m', session_reset_formatted: 'Today 20:00', session_time_left_percent: 45 }));
+    assert.deepEqual(summary(codex5h.root), {
+        ok: true, displayName: 'Codex', tag: '5h', quotaLeft: 28, quotaColor: '#f39c12', timeLeftPct: 45, timeText: '2h 15m'
+    });
+
+    const codex7d = harness(); codex7d.startup();
+    codex7d.deliver(snapshot({ has_session: false, reset_in: '4d 6h', cycle_elapsed_percent: 40 }));
+    assert.deepEqual(summary(codex7d.root), {
+        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 28, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '4d 6h'
+    });
+
+    // Claude falls back to 7d when 5h has not started.
+    const claude7d = claudeHarness(); claude7d.startup();
+    claude7d.deliver(claudeSnapshot({ left_percent: 82, windows: [
+        { id: 'session', label: 'Session (5h)', used_percent: 0, left_percent: 100, window_seconds: 18000,
+          reset_in: 'Not started', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0,
+          time_left_text: '—', limit_reached: false },
+        { id: 'weekly', label: '7d', used_percent: 18, left_percent: 82, window_seconds: 604800,
+          reset_in: '4d 6h', reset_formatted: 'Fri, 19 Dec 12:00', remaining_seconds: 367200,
+          time_left_percent: 60.7, time_left_text: '4.2d left', limit_reached: false }
+    ] }));
+    assert.deepEqual(summary(claude7d.root), {
+        ok: true, displayName: 'Claude', tag: '7d', quotaLeft: 82, quotaColor: '#2ecc71', timeLeftPct: 60.7, timeText: '4d 6h'
+    });
+
+    // Antigravity shows 100% and empty time bar when all windows are idle.
+    const agyIdle = agyHarness(); agyIdle.startup();
+    agyIdle.deliver(agySnapshot({ left_percent: 100, windows: [
+        { id: 'gemini_5h', label: 'Gemini · 5h', used_percent: 0, left_percent: 100, window_seconds: 18000,
+          reset_in: 'Not started', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0,
+          time_left_text: '—', limit_reached: false },
+        { id: 'gemini_weekly', label: 'Gemini · 7d', used_percent: 0, left_percent: 100, window_seconds: 604800,
+          reset_in: 'Not started', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0,
+          time_left_text: '—', limit_reached: false }
+    ] }));
+    assert.deepEqual(summary(agyIdle.root), {
+        ok: true, displayName: 'Antigravity', tag: '5h', quotaLeft: 100, quotaColor: '#2ecc71', timeLeftPct: 0, timeText: '—'
+    });
+});
+
+test('hover refreshStale caches for 1 minute and keeps providers independent', () => {
+    const codex = harness(); codex.startup(); codex.deliver(snapshot());
+    const claude = claudeHarness(); claude.startup(); claude.deliver(claudeSnapshot());
+    const agy = agyHarness(); agy.startup(); agy.deliver(agySnapshot());
+    const main = vm.createContext({ codexUsage: codex.root, claudeUsage: claude.root, agyUsage: agy.root });
+    const refreshStale = vm.runInContext(`(function(minAgeMs) {${block(mainQml.indexOf('function refreshStale'), mainQml)}})`, main);
+
+    // Within 60s: cached, no fetches launched.
+    codex.advance(59999); claude.advance(59999); agy.advance(59999);
+    refreshStale(60000);
+    assert.equal(codex.launches.length, 1);
+    assert.equal(claude.launches.length, 1);
+    assert.equal(agy.launches.length, 1);
+
+    // At 60s: all three providers refresh.
+    codex.advance(1); claude.advance(1); agy.advance(1);
+    refreshStale(60000);
+    assert.equal(codex.launches.length, 2); assert.equal(codex.root.isRefreshing, true);
+    assert.equal(claude.launches.length, 2); assert.equal(claude.root.isRefreshing, true);
+    assert.equal(agy.launches.length, 2); assert.equal(agy.root.isRefreshing, true);
+
+    // Complete with Codex in 120s server cooldown; Claude and Agy succeed.
+    codex.deliver(failure({ status: 'error', retry_after_seconds: 120 }));
+    claude.deliver(claudeSnapshot({ updated_at: 222 }));
+    agy.deliver(agySnapshot({ updated_at: 222 }));
+
+    // After 60s: Codex stays blocked by server cooldown; Claude and Agy refresh.
+    codex.advance(60000); claude.advance(60000); agy.advance(60000);
+    refreshStale(60000);
+    assert.equal(codex.launches.length, 2); assert.equal(codex.root.isRefreshing, false);
+    assert.equal(claude.launches.length, 3); assert.equal(claude.root.isRefreshing, true);
+    assert.equal(agy.launches.length, 3); assert.equal(agy.root.isRefreshing, true);
+
+    // Immediate re-hover is cached (no overlapping or redundant fetch).
+    claude.deliver(claudeSnapshot({ updated_at: 333 }));
+    claude.advance(5000);
+    assert.equal(claude.root.refreshIfStale(60000), false);
+    assert.equal(claude.launches.length, 3);
+
+    // Backwards clock jump does not permanently lock out hover refresh.
+    claude.advance(-20000);
+    assert.equal(claude.root.refreshIfStale(60000), true);
+    assert.equal(claude.launches.length, 4);
 });
 
 test('synthetic Claude backend JSON passes production validation', () => {
