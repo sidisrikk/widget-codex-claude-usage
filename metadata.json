@@ -4,7 +4,7 @@
         "Icon": "utilities-system-monitor",
         "Id": "org.kde.plasma.codexusage",
         "License": "MIT",
-        "Name": "Codex, Claude & Antigravity Usage",
+        "Name": "AI Agent Usage",
         "Category": "Utilities",
         "ServiceTypes": [
             "Plasma/Applet"
@@ -13,5 +13,7 @@
         "Website": "https://github.com/sidisrikk/widget-codex-claude-usage"
     },
     "X-Plasma-API": "declarativeappletscript",
-    "X-Plasma-MainScript": "ui/main.qml"
+    "X-Plasma-MainScript": "ui/main.qml",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "SystemServices"
 }
