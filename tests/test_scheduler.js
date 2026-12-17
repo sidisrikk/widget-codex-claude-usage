@@ -621,7 +621,7 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
 
     // Codex with 5h session prefers 5h; without 5h falls back to 7d.
     const codex5h = harness(); codex5h.startup();
-    codex5h.deliver(snapshot({ has_session: true, session_used_percent: 72, session_left_percent: 28,
+    codex5h.deliver(snapshot({ limit_reached: false, has_session: true, session_used_percent: 72, session_left_percent: 28,
         session_reset_in: '2h 15m', session_reset_formatted: 'Today 20:00', session_time_left_percent: 45 }));
     assert.deepEqual(summary(codex5h.root), {
         ok: true, displayName: 'Codex', tag: '5h', quotaLeft: 28, quotaColor: '#f39c12', timeLeftPct: 45, timeText: '2h 15m'
@@ -631,6 +631,56 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
     codex7d.deliver(snapshot({ has_session: false, reset_in: '4d 6h', cycle_elapsed_percent: 40 }));
     assert.deepEqual(summary(codex7d.root), {
         ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 28, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '4d 6h'
+    });
+
+    // Codex with exhausted 7d and remaining 5h shows the blocking 7d row, not a green 5h row.
+    const codexWeeklyBlocked = harness(); codexWeeklyBlocked.startup();
+    codexWeeklyBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0,
+        weekly_used_percent: 100, weekly_left_percent: 0, limit_reached: true,
+        reset_in: '4d', cycle_elapsed_percent: 42.5,
+        has_session: true, session_used_percent: 5, session_left_percent: 95,
+        session_reset_in: '4h 30m', session_reset_formatted: 'Today 20:00', session_time_left_percent: 90 }));
+    assert.deepEqual(summary(codexWeeklyBlocked.root), {
+        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
+    });
+
+    // Codex with exhausted 5h and remaining 7d keeps the blocking 5h row.
+    const codexSessionBlocked = harness(); codexSessionBlocked.startup();
+    codexSessionBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0,
+        weekly_used_percent: 40, weekly_left_percent: 60, limit_reached: true,
+        has_session: true, session_used_percent: 100, session_left_percent: 0,
+        session_reset_in: '1h 10m', session_reset_formatted: 'Today 18:00', session_time_left_percent: 23 }));
+    assert.deepEqual(summary(codexSessionBlocked.root), {
+        ok: true, displayName: 'Codex', tag: '5h', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 23, timeText: '1h 10m'
+    });
+
+    // Both windows exhausted: 7d is the later reset, so show 7d.
+    const codexBothBlocked = harness(); codexBothBlocked.startup();
+    codexBothBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0,
+        weekly_used_percent: 100, weekly_left_percent: 0, limit_reached: true, reset_in: '4d',
+        has_session: true, session_used_percent: 100, session_left_percent: 0,
+        session_reset_in: '1h 10m', session_reset_formatted: 'Today 18:00', session_time_left_percent: 23 }));
+    assert.deepEqual(summary(codexBothBlocked.root), {
+        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
+    });
+
+    // No reset timers: exhausted 7d still wins the fallback row.
+    const codexNoTimer = harness(); codexNoTimer.startup();
+    codexNoTimer.deliver(snapshot({ used_percent: 100, left_percent: 0,
+        weekly_used_percent: 100, weekly_left_percent: 0, limit_reached: true, reset_in: '--',
+        has_session: true, session_used_percent: 5, session_left_percent: 95, session_reset_in: '--', session_reset_formatted: '--' }));
+    assert.deepEqual(summary(codexNoTimer.root), {
+        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 0, timeText: '—'
+    });
+
+    // Server limit_reached with quota left in both windows: 5h row turns red like the ring.
+    const codexServerLimit = harness(); codexServerLimit.startup();
+    codexServerLimit.deliver(snapshot({ used_percent: 40, left_percent: 60,
+        weekly_used_percent: 40, weekly_left_percent: 60, limit_reached: true,
+        has_session: true, session_used_percent: 20, session_left_percent: 80,
+        session_reset_in: '3h', session_reset_formatted: 'Today 21:00', session_time_left_percent: 60 }));
+    assert.deepEqual(summary(codexServerLimit.root), {
+        ok: true, displayName: 'Codex', tag: '5h', quotaLeft: 80, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '3h'
     });
 
     // Claude falls back to 7d when 5h has not started.

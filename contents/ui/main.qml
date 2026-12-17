@@ -49,10 +49,12 @@ Item {
         var timeLeftPct = 0;
         var timeText = "—";
         if (usage.provider === "codex") {
-            if (usage.hasSession && usage.sessionResetIn && usage.sessionResetIn !== "--") {
+            // An exhausted 7d window blocks use until it resets, whatever 5h has left: show the blocking 7d row.
+            var weeklyBlocks = usage.hasSession && usage.weeklyLeftPercent <= 0;
+            if (!weeklyBlocks && usage.hasSession && usage.sessionResetIn && usage.sessionResetIn !== "--") {
                 tag = "5h";
                 quotaLeft = usage.sessionLeftPercent;
-                reached = quotaLeft <= 0;
+                reached = quotaLeft <= 0 || usage.limitReached;
                 timeLeftPct = usage.sessionTimeLeftPercent;
                 timeText = usage.sessionResetIn;
             } else if (usage.resetIn && usage.resetIn !== "--") {
@@ -62,8 +64,9 @@ Item {
                 timeLeftPct = Math.max(0, Math.min(100, 100.0 - usage.cycleElapsedPercent));
                 timeText = usage.resetIn;
             } else {
-                tag = usage.hasSession ? "5h" : "7d";
-                quotaLeft = usage.hasSession ? usage.sessionLeftPercent : usage.weeklyLeftPercent;
+                var showSession = usage.hasSession && !weeklyBlocks;
+                tag = showSession ? "5h" : "7d";
+                quotaLeft = showSession ? usage.sessionLeftPercent : usage.weeklyLeftPercent;
                 reached = quotaLeft <= 0 || usage.limitReached;
             }
         } else {
