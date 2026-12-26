@@ -115,7 +115,25 @@ def next_refresh_step(current):
 
 def _read_key_nonblocking(fd, timeout):
     ready, _, _ = select.select([fd], [], [], max(0.0, timeout))
-    return os.read(fd, 1) if ready else b""
+    if not ready:
+        return b""
+    ch = os.read(fd, 1)
+    if not ch:
+        return b"\x04"  # PTY EOF behaves like Ctrl-D instead of spinning
+    if ch == b"\x1b":
+        buf = bytearray(ch)
+        for _ in range(8):
+            more, _, _ = select.select([fd], [], [], 0.02)
+            if not more:
+                break
+            nxt = os.read(fd, 1)
+            if not nxt:
+                break
+            buf.extend(nxt)
+            if len(buf) >= 3 and buf[1] in (ord("["), ord("O")) and 0x40 <= nxt[0] <= 0x7E:
+                break
+        return bytes(buf)
+    return ch
 
 
 def wait_for_next(seconds, state=None, on_redraw=None, hold_delay=AUTO_HOLD_DELAY):

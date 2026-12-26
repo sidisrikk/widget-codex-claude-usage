@@ -314,6 +314,33 @@ class AiUsageCliTests(unittest.TestCase):
             (20.0, None),
         ])
 
+    def test_read_key_nonblocking_timeout_eof_and_arrow_escape(self):
+        with patch.object(cli.select, "select", return_value=([], [], [])):
+            self.assertEqual(cli._read_key_nonblocking(0, 0.1), b"")
+
+        with (patch.object(cli.select, "select", return_value=([0], [], [])),
+              patch.object(cli.os, "read", return_value=b"")):
+            self.assertEqual(cli._read_key_nonblocking(0, 0.1), b"\x04")
+
+        with (patch.object(cli.select, "select", return_value=([0], [], [])),
+              patch.object(cli.os, "read", side_effect=[b"\x1b", b"[", b"A"])):
+            self.assertEqual(cli._read_key_nonblocking(0, 0.1), b"\x1b[A")
+
+    def test_wait_for_next_ignores_arrow_escape_and_quits_on_eof(self):
+        state = {"refresh": 5.0}
+        events = []
+        with (patch.object(cli.sys.stdin, "isatty", return_value=True),
+              patch.object(cli.sys.stdin, "fileno", return_value=0),
+              patch.object(cli.termios, "tcgetattr", return_value=[]),
+              patch.object(cli.termios, "tcsetattr"),
+              patch.object(cli.tty, "setcbreak"),
+              patch.object(cli, "_read_key_nonblocking", side_effect=[b"\x1b[A", b"\x04"])):
+            action = cli.wait_for_next(
+                300.0, state=state, on_redraw=lambda mins, st: events.append((mins, st)),
+            )
+        self.assertEqual(action, "quit")
+        self.assertEqual(state["refresh"], 5.0)
+        self.assertEqual(events, [])
 
     def test_update_layout_state_tracks_high_water_marks_and_resets_toggle(self):
         row_counts = {}
