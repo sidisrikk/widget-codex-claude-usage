@@ -123,7 +123,7 @@ Item {
 
                 CodexResets {
                     objectName: "codexResets"
-                    visible: root.showAllResets
+                    visible: root.showAllResets && hasExtraResets
                     Layout.topMargin: PlasmaCore.Units.smallSpacing
                 }
 

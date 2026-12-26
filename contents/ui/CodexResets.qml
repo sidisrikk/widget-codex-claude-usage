@@ -8,6 +8,15 @@ ColumnLayout {
     id: codexResets
 
     readonly property var codex: root.codex
+    readonly property bool hasExtraResets: {
+        if (!codex.hasData) return false;
+        var list = codex.resetsList || [];
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            if (item && item.kind !== "session" && item.kind !== "weekly") return true;
+        }
+        return false;
+    }
     readonly property real resetRowHeight: Math.max(
         PlasmaCore.Units.gridUnit * (root.inSystemTray ? 1 : 1.35),
         rowMetrics.height + PlasmaCore.Units.smallSpacing)

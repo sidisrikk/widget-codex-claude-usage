@@ -438,6 +438,19 @@ test('Codex compact resets filter keeps only soonest credit and exposes extra cr
     assert.equal(hiddenList[0].id, 'c2');
     assert.equal(hiddenList[1].id, 'c3');
 
+    const extraExpr = block(resetsQml.indexOf('readonly property bool hasExtraResets:'), resetsQml);
+    assert.equal(vm.runInContext(`(function() { ${extraExpr} })()`, h.context), true);
+
+    const standardOnly = harness('codex'); standardOnly.startup();
+    standardOnly.deliver({
+        ...snapshot(),
+        resets: [
+            { id: 'session', label: '5 hour', kind: 'session', countdown: '2h', date: 'Today', detail: '80%', is_urgent: false, remaining_seconds: 7200 },
+            { id: 'weekly', label: 'weekly', kind: 'weekly', countdown: '4d', date: 'Friday', detail: '60%', is_urgent: false, remaining_seconds: 345600 },
+        ]
+    });
+    assert.equal(vm.runInContext(`(function() { ${extraExpr} })()`, standardOnly.context), false);
+
     // Verify label displays (+2)
     h.context.modelData = compactList[1];
     h.context.codexResets = { hiddenCredits: hiddenList };
