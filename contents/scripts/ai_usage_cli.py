@@ -29,7 +29,6 @@ from usage_common import execute  # noqa: E402
 DEFAULT_REFRESH_MINUTES = 5.0
 REFRESH_STEPS = (1, 2, 5, 10, 20, 30)
 AUTO_HOLD_DELAY = 2.0
-AUTO_FADE_DURATION = 1.0
 WARNING_THRESHOLD = 20
 
 # Fixed column widths prevent horizontal shift while providers finish asynchronously.
@@ -47,7 +46,6 @@ RED = "\033[31m"
 YELLOW = "\033[33m"
 GREEN = "\033[32m"
 BRIGHT_GREEN = "\033[92m"
-REVERSE_GREEN = "\033[1;30;102m"
 CYAN = "\033[36m"
 BRIGHT_CYAN = "\033[96m"
 BOLD = "\033[1m"
@@ -55,13 +53,7 @@ DIM = "\033[2m"
 RESET = "\033[0m"
 SPINNER_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
 SPINNER_INTERVAL = 0.1
-AUTO_HOLD_COLOR = REVERSE_GREEN
-AUTO_FADE_COLORS = (
-    BOLD + BRIGHT_GREEN,
-    GREEN,
-    BOLD,
-    "",
-)
+AUTO_HOLD_COLOR = BOLD + BRIGHT_GREEN
 
 AUTH_STATUSES = ("auth_error", "auth_expired", "no_auth", "no_token")
 
@@ -365,7 +357,7 @@ def next_refresh_step(current):
 
 
 def format_controls_line(updated, once, refresh_minutes, use_color=True,
-                         auto_state=None, auto_frame=0, max_width=None):
+                         auto_state=None, max_width=None):
     if once:
         text = f"Updated {updated}"
         return paint(fit(text, max_width) if max_width else text, DIM, use_color)
@@ -380,15 +372,6 @@ def format_controls_line(updated, once, refresh_minutes, use_color=True,
             return fit(plain, max_width) if max_width else plain
         return (paint(prefix, DIM, True)
                 + paint(iv, AUTO_HOLD_COLOR, True)
-                + paint(suffix, DIM, True))
-
-    if auto_state == "fading":
-        color_code = AUTO_FADE_COLORS[auto_frame % len(AUTO_FADE_COLORS)]
-        if not use_color:
-            plain = f"{prefix}{iv}{suffix}"
-            return fit(plain, max_width) if max_width else plain
-        return (paint(prefix, DIM, True)
-                + paint(iv, color_code, True)
                 + paint(suffix, DIM, True))
 
     plain = f"{prefix}{iv}{suffix}"
@@ -448,11 +431,9 @@ def _read_key_nonblocking(fd, timeout):
     return os.read(fd, 1) if ready else b""
 
 
-def wait_for_next(seconds, state=None, on_redraw=None,
-                  hold_delay=AUTO_HOLD_DELAY, fade_duration=AUTO_FADE_DURATION):
+def wait_for_next(seconds, state=None, on_redraw=None, hold_delay=AUTO_HOLD_DELAY):
     """Sleep up to `seconds`, returning 'quit' on q/Ctrl-C or 'refresh' on r/timeout.
-    Pressing 'a' highlights immediately, holds for hold_delay (2s), then fades down
-    over fade_duration (1s) and commits the value."""
+    Pressing 'a' highlights the interval, holds for hold_delay (2s), and commits."""
     deadline = time.monotonic() + seconds
     if not sys.stdin.isatty():
         time.sleep(seconds)
@@ -460,8 +441,6 @@ def wait_for_next(seconds, state=None, on_redraw=None,
 
     pending_minutes = None
     selected_at = None
-    last_fade_frame = -1
-    fade_step = fade_duration / len(AUTO_FADE_COLORS) if fade_duration > 0 else 0.0
     fd = sys.stdin.fileno()
     old_attrs = termios.tcgetattr(fd)
     try:
@@ -470,31 +449,17 @@ def wait_for_next(seconds, state=None, on_redraw=None,
             now = time.monotonic()
             if pending_minutes is not None:
                 elapsed = now - selected_at
-                total_delay = hold_delay + fade_duration
-                if elapsed >= total_delay:
+                if elapsed >= hold_delay:
                     committed = pending_minutes
                     if state is not None:
                         state["refresh"] = committed
                     deadline = now + committed * 60.0
                     pending_minutes = None
                     selected_at = None
-                    last_fade_frame = -1
                     if on_redraw:
-                        on_redraw(committed, None, 0)
+                        on_redraw(committed, None)
                     continue
-                if elapsed >= hold_delay:
-                    frame_idx = (
-                        min(len(AUTO_FADE_COLORS) - 1, int((elapsed - hold_delay) / fade_step))
-                        if fade_step > 0 else len(AUTO_FADE_COLORS) - 1
-                    )
-                    if frame_idx != last_fade_frame:
-                        last_fade_frame = frame_idx
-                        if on_redraw:
-                            on_redraw(pending_minutes, "fading", frame_idx)
-                    next_tick = selected_at + hold_delay + (frame_idx + 1) * fade_step
-                    wait_slice = min(max(0.01, next_tick - now), 0.1)
-                else:
-                    wait_slice = min(hold_delay - elapsed, 0.1)
+                wait_slice = min(hold_delay - elapsed, 0.1)
             else:
                 if now >= deadline:
                     return "refresh"
@@ -513,9 +478,8 @@ def wait_for_next(seconds, state=None, on_redraw=None,
                 base = pending_minutes if pending_minutes is not None else state["refresh"]
                 pending_minutes = next_refresh_step(base)
                 selected_at = time.monotonic()
-                last_fade_frame = -1
                 if on_redraw:
-                    on_redraw(pending_minutes, "selecting", 0)
+                    on_redraw(pending_minutes, "selecting")
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)
 
@@ -548,11 +512,11 @@ def main(argv=None):
             prev_lines = 0
             term_width = shutil.get_terminal_size((80, 24)).columns - 1 if is_tty else None
 
-            def controls_footer(ts, minutes=None, auto_state=None, auto_frame=0):
+            def controls_footer(ts, minutes=None, auto_state=None):
                 mins = state["refresh"] if minutes is None else minutes
                 return format_controls_line(
                     ts, args.once, mins, use_color=use_color,
-                    auto_state=auto_state, auto_frame=auto_frame, max_width=term_width,
+                    auto_state=auto_state, max_width=term_width,
                 )
 
             def on_progress(snapshot, frame):
@@ -608,15 +572,14 @@ def main(argv=None):
                 all_failed = all(data.get("status") != "ok" for _k, _l, data in entries)
                 return 1 if all_failed else 0
 
-            def on_auto_redraw(mins, auto_state, auto_frame):
+            def on_auto_redraw(mins, auto_state):
                 nonlocal prev_lines
                 if not animate:
                     return
                 updated_table = format_table(
                     entries,
                     use_color=use_color,
-                    footer=controls_footer(last_updated, minutes=mins,
-                                           auto_state=auto_state, auto_frame=auto_frame),
+                    footer=controls_footer(last_updated, minutes=mins, auto_state=auto_state),
                     footer_styled=True,
                     row_counts=row_counts,
                     reset_rows=reset_rows,

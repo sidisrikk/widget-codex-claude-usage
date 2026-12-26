@@ -210,25 +210,21 @@ class AiUsageCliTests(unittest.TestCase):
         self.assertEqual(cli.next_refresh_step(7), 10.0)
         self.assertEqual(cli.next_refresh_step(60), 1.0)
 
-    def test_controls_line_selecting_and_fading_states(self):
+    def test_controls_line_selecting_uses_text_color_only(self):
         selecting = cli.format_controls_line("12:00:00", False, 10, use_color=True, auto_state="selecting")
         self.assertIn(f"{cli.AUTO_HOLD_COLOR}10m{cli.RESET}", selecting)
+        self.assertNotIn(";102m", selecting)
         self.assertIn("[a] auto", selecting)
 
-        fading = cli.format_controls_line("12:00:00", False, 10, use_color=True, auto_state="fading", auto_frame=0)
-        self.assertIn(f"{cli.AUTO_FADE_COLORS[0]}10m{cli.RESET}", fading)
-
-        # No extra characters added between normal, selecting, and fading states.
+        # No extra characters added between normal and selecting states.
         normal_plain = cli.format_controls_line("12:00:00", False, 10, use_color=False, auto_state=None)
         selecting_plain = cli.format_controls_line("12:00:00", False, 10, use_color=False, auto_state="selecting")
-        fading_plain = cli.format_controls_line("12:00:00", False, 10, use_color=False, auto_state="fading", auto_frame=0)
         self.assertEqual(normal_plain, selecting_plain)
-        self.assertEqual(normal_plain, fading_plain)
 
-    def test_wait_for_next_a_holds_then_fades_and_commits(self):
+    def test_wait_for_next_a_holds_and_commits(self):
         state = {"refresh": 5.0}
         events = []
-        # Press 'a' twice (5 -> 10 -> 20), wait through hold + fade until committed, then quit.
+        # Press 'a' twice (5 -> 10 -> 20), wait through hold until committed, then quit.
         pressed = [b"a", b"a"]
 
         def fake_read(_fd, timeout):
@@ -248,20 +244,17 @@ class AiUsageCliTests(unittest.TestCase):
             action = cli.wait_for_next(
                 300.0,
                 state=state,
-                on_redraw=lambda mins, st, fr: events.append((mins, st, fr)),
+                on_redraw=lambda mins, st: events.append((mins, st)),
                 hold_delay=0.04,
-                fade_duration=0.08,
             )
 
         self.assertEqual(action, "quit")
         self.assertEqual(state["refresh"], 20.0)
-        self.assertEqual(events[0], (10.0, "selecting", 0))
-        self.assertEqual(events[1], (20.0, "selecting", 0))
-        fading_frames = [e for e in events if e[1] == "fading"]
-        self.assertGreaterEqual(len(fading_frames), 1)
-        self.assertTrue(all(e[0] == 20.0 for e in fading_frames))
-        # Ends back in normal state after commit.
-        self.assertEqual(events[-1], (20.0, None, 0))
+        self.assertEqual(events, [
+            (10.0, "selecting"),
+            (20.0, "selecting"),
+            (20.0, None),
+        ])
 
 
 if __name__ == "__main__":
