@@ -45,16 +45,16 @@ Item {
     }
 
     function action_refresh() {
-        codexUsage.refreshUsage();
-        claudeUsage.refreshUsage();
-        agyUsage.refreshUsage();
+        for (var i = 0; i < root.providers.length; i++) {
+            root.providers[i].refreshUsage();
+        }
     }
 
     function refreshStale(minAgeMs) {
         var age = minAgeMs !== undefined ? minAgeMs : 60000;
-        codexUsage.refreshIfStale(age);
-        claudeUsage.refreshIfStale(age);
-        agyUsage.refreshIfStale(age);
+        for (var i = 0; i < root.providers.length; i++) {
+            root.providers[i].refreshIfStale(age);
+        }
     }
 
     UsageController {
@@ -62,6 +62,7 @@ Item {
         provider: "codex"
         scriptName: "fetch_usage.py"
         displayName: i18n("Codex")
+        iconSource: Qt.resolvedUrl("../icons/codex.png")
         refreshInterval: root.refreshInterval
         warningThreshold: root.warningThreshold
     }
@@ -71,6 +72,7 @@ Item {
         provider: "claude"
         scriptName: "fetch_claude_usage.py"
         displayName: i18n("Claude")
+        iconSource: Qt.resolvedUrl("../icons/claude.png")
         refreshInterval: root.refreshInterval
         warningThreshold: root.warningThreshold
     }
@@ -80,6 +82,11 @@ Item {
         provider: "agy"
         scriptName: "fetch_agy_usage.py"
         displayName: i18n("Antigravity")
+        iconSource: Qt.resolvedUrl("../icons/antigravity.png")
+        placeholderWindows: [
+            {id: "gemini_5h", label: i18n("Gemini · 5 hour")},
+            {id: "gemini_weekly", label: i18n("Gemini · weekly")}
+        ]
         refreshInterval: root.refreshInterval
         warningThreshold: root.warningThreshold
     }

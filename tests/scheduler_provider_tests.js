@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const {
     Logic, i18n, harness, failure, codexWindow, snapshot,
@@ -313,6 +314,16 @@ print(json.dumps(results, allow_nan=False))
             assert.equal(h.root.limitReached, true);
             assert.equal(h.root.windowsList.map(window => window.id).join(), 'session,weekly,weekly_sonnet');
         }
+    });
+    test('UI components have no ambient fullRoot leaks and read root.showPercentageLeft', () => {
+        for (const name of fs.readdirSync('contents/ui')) {
+            if (!name.endsWith('.qml') || name === 'FullRepresentation.qml') continue;
+            const src = fs.readFileSync(`contents/ui/${name}`, 'utf8');
+            assert.doesNotMatch(src, /\bfullRoot\b/, name);
+        }
+        const compact = fs.readFileSync('contents/ui/CompactRepresentation.qml', 'utf8');
+        assert.match(compact, /\broot\.showPercentageLeft\b/);
+        assert.doesNotMatch(compact, /Plasmoid\.configuration\.showPercentageLeft/);
     });
 }
 

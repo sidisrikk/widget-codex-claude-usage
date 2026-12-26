@@ -9,17 +9,12 @@ MouseArea {
 
     readonly property bool isVertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     readonly property bool inSystemTray: root.inSystemTray
-    readonly property var gauges: [
-        {usage: root.codex, icon: Qt.resolvedUrl("../icons/codex.png")},
-        {usage: root.claude, icon: Qt.resolvedUrl("../icons/claude.png")},
-        {usage: root.agy, icon: Qt.resolvedUrl("../icons/antigravity.png")}
-    ]
     readonly property bool showNotice: root.providers.some(function(usage) {
         return usage.status !== "ok" || !usage.hasData || usage.isRefreshing;
     })
 
     function displayPercent(usage) {
-        return !usage.hasData ? 0 : (Plasmoid.configuration.showPercentageLeft ? usage.leftPercent : usage.usedPercent);
+        return !usage.hasData ? 0 : (root.showPercentageLeft ? usage.leftPercent : usage.usedPercent);
     }
 
     hoverEnabled: true
@@ -59,17 +54,17 @@ MouseArea {
         visible: !compactRoot.inSystemTray
         anchors.centerIn: parent
         flow: compactRoot.isVertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
-        rows: compactRoot.isVertical ? compactRoot.gauges.length : 1
+        rows: compactRoot.isVertical ? root.providers.length : 1
         columnSpacing: PlasmaCore.Units.smallSpacing * 2
         rowSpacing: PlasmaCore.Units.smallSpacing
 
         Repeater {
-            model: compactRoot.gauges
+            model: root.providers
 
             delegate: GridLayout {
                 id: gauge
                 objectName: "compactGauge"
-                readonly property var usage: modelData.usage
+                readonly property var usage: modelData
                 readonly property int displayPercent: compactRoot.displayPercent(usage)
                 readonly property color themeColor: usage.getStatusColor()
                 flow: compactRoot.isVertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
@@ -80,7 +75,7 @@ MouseArea {
                 UsageRing {
                     percent: gauge.displayPercent
                     ringColor: gauge.themeColor
-                    iconSource: modelData.icon
+                    iconSource: gauge.usage.iconSource
                     Layout.alignment: Qt.AlignCenter
                 }
 

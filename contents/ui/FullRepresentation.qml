@@ -13,12 +13,14 @@ Item {
     readonly property real contentHeight: mainCol.implicitHeight + padding * 2
 
     // Shared table columns: every row uses the same widths, so all providers line up.
-    readonly property real colGap: PlasmaCore.Units.smallSpacing * 1.5
-    readonly property real rowGap: PlasmaCore.Units.smallSpacing / 2
-    readonly property real nameWidth: PlasmaCore.Units.gridUnit * 5.6
-    readonly property real tagWidth: PlasmaCore.Units.gridUnit * 3.4
-    readonly property real timeWidth: PlasmaCore.Units.gridUnit * 5.2
-    readonly property real buttonWidth: PlasmaCore.Units.iconSizes.small + PlasmaCore.Units.smallSpacing * 2
+    readonly property var columns: ({
+        colGap: PlasmaCore.Units.smallSpacing * 1.5,
+        rowGap: PlasmaCore.Units.smallSpacing / 2,
+        nameWidth: PlasmaCore.Units.gridUnit * 5.6,
+        tagWidth: PlasmaCore.Units.gridUnit * 3.4,
+        timeWidth: PlasmaCore.Units.gridUnit * 5.2,
+        buttonWidth: PlasmaCore.Units.iconSizes.small + PlasmaCore.Units.smallSpacing * 2
+    })
 
     Layout.minimumWidth: PlasmaCore.Units.gridUnit * 24
     Layout.minimumHeight: Math.min(contentHeight, PlasmaCore.Units.gridUnit * 12)
@@ -62,10 +64,10 @@ Item {
                     Layout.fillWidth: true
                     Layout.leftMargin: PlasmaCore.Units.smallSpacing / 2
                     Layout.rightMargin: PlasmaCore.Units.smallSpacing / 2
-                    spacing: fullRoot.colGap
+                    spacing: fullRoot.columns.colGap
 
                     Item {
-                        Layout.preferredWidth: fullRoot.nameWidth + fullRoot.colGap + fullRoot.tagWidth
+                        Layout.preferredWidth: fullRoot.columns.nameWidth + fullRoot.columns.colGap + fullRoot.columns.tagWidth
                         Layout.preferredHeight: 1
                     }
 
@@ -79,7 +81,7 @@ Item {
                     }
 
                     PlasmaComponents.Label {
-                        Layout.preferredWidth: fullRoot.timeWidth
+                        Layout.preferredWidth: fullRoot.columns.timeWidth
                         horizontalAlignment: Text.AlignRight
                         text: i18n("Reset In")
                         font.pointSize: PlasmaCore.Theme.smallestFont.pointSize
@@ -88,47 +90,20 @@ Item {
                     }
 
                     Item {
-                        Layout.preferredWidth: fullRoot.buttonWidth
+                        Layout.preferredWidth: fullRoot.columns.buttonWidth
                         Layout.preferredHeight: 1
                     }
                 }
 
-                WindowsSection {
-                    objectName: "codexSection"
-                    namePrefix: "codex"
-                    controller: root.codex
-                    iconSource: Qt.resolvedUrl("../icons/codex.png")
-                    title: i18n("Codex")
-                    placeholderWindows: [
-                        {id: "session", label: i18n("5 hour")},
-                        {id: "weekly", label: i18n("weekly")}
-                    ]
-                }
+                Repeater {
+                    model: root.providers
 
-                WindowsSection {
-                    objectName: "claudeSection"
-                    Layout.topMargin: PlasmaCore.Units.mediumSpacing
-                    namePrefix: "claude"
-                    controller: root.claude
-                    iconSource: Qt.resolvedUrl("../icons/claude.png")
-                    title: i18n("Claude")
-                    placeholderWindows: [
-                        {id: "session", label: i18n("5 hour")},
-                        {id: "weekly", label: i18n("weekly")}
-                    ]
-                }
-
-                WindowsSection {
-                    objectName: "agySection"
-                    Layout.topMargin: PlasmaCore.Units.mediumSpacing
-                    namePrefix: "agy"
-                    controller: root.agy
-                    iconSource: Qt.resolvedUrl("../icons/antigravity.png")
-                    title: i18n("Antigravity")
-                    placeholderWindows: [
-                        {id: "gemini_5h", label: i18n("Gemini · 5 hour")},
-                        {id: "gemini_weekly", label: i18n("Gemini · weekly")}
-                    ]
+                    delegate: WindowsSection {
+                        objectName: modelData.provider + "Section"
+                        Layout.topMargin: index > 0 ? PlasmaCore.Units.mediumSpacing : 0
+                        controller: modelData
+                        columns: fullRoot.columns
+                    }
                 }
 
                 CodexResets {

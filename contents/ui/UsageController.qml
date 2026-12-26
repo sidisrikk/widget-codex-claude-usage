@@ -10,6 +10,8 @@ Item {
     property string provider: "codex"
     property string scriptName: "fetch_usage.py"
     property string displayName: "Codex"
+    property url iconSource
+    property var placeholderWindows: [{id: "session", label: i18n("5 hour")}, {id: "weekly", label: i18n("weekly")}]
     property int refreshInterval: 600
     property int warningThreshold: 20
 

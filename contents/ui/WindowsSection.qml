@@ -1,20 +1,12 @@
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import org.kde.plasma.core 2.0 as PlasmaCore
 
-// Table rows for one windows provider (Claude, Antigravity): one row per rate-limit window.
+// Table rows for one provider: one row per rate-limit window.
 ColumnLayout {
     id: windowsSection
 
     property var controller
-    property url iconSource
-    property string title
-    property string namePrefix: "claude"
-    // Placeholder rows keep the section's size stable until quota arrives.
-    property var placeholderWindows: [
-        {id: "session", label: i18n("5 hour")},
-        {id: "weekly", label: i18n("weekly")}
-    ]
+    property var columns
 
     function formatQuotaLabel(label) {
         if (!label) return "";
@@ -35,30 +27,23 @@ ColumnLayout {
     }
 
     Layout.fillWidth: true
-    spacing: fullRoot.rowGap
+    spacing: windowsSection.columns.rowGap
 
     Repeater {
         id: windowsRepeater
-        objectName: windowsSection.namePrefix + "Windows"
-        model: windowsSection.controller.hasData ? windowsSection.controller.windowsList : windowsSection.placeholderWindows
+        objectName: windowsSection.controller.provider + "Windows"
+        model: windowsSection.controller.hasData
+            ? windowsSection.controller.windowsList
+            : windowsSection.controller.placeholderWindows
 
         delegate: UsageWindowCard {
-            objectName: windowsSection.namePrefix + "Card"
-            firstRow: index === 0
+            objectName: windowsSection.controller.provider + "Card"
             controller: windowsSection.controller
-            iconSource: windowsSection.iconSource
-            providerName: windowsSection.title
-            namePrefix: windowsSection.namePrefix
+            windowData: windowsSection.controller.hasData ? modelData : null
+            columns: windowsSection.columns
+            firstRow: index === 0
             label: windowsSection.shortTag(modelData.label)
             fullLabel: windowsSection.formatQuotaLabel(modelData.label)
-            hasData: windowsSection.controller.hasData
-            quotaPercent: hasData ? modelData.left_percent : 0
-            quotaColor: hasData
-                ? windowsSection.controller.colorFor(quotaPercent, modelData.limit_reached)
-                : PlasmaCore.Theme.textColor
-            timePercent: hasData ? modelData.time_left_percent : 0
-            timeText: hasData ? modelData.reset_in : "—"
-            resetDate: hasData ? modelData.reset_formatted : "--"
         }
     }
 }

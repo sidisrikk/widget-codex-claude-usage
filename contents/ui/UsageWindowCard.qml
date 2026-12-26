@@ -12,18 +12,23 @@ Item {
     id: card
 
     property var controller
-    property url iconSource
-    property string providerName
-    property string namePrefix
+    property var windowData: null
+    property var columns
     property bool firstRow: false
     property string label
     property string fullLabel: label
-    property bool hasData: false
-    property real quotaPercent: 0
-    property real timePercent: 0
-    property color quotaColor: PlasmaCore.Theme.textColor
-    property string timeText: "—"
-    property string resetDate: "--"
+
+    readonly property bool hasData: card.windowData !== null
+    readonly property string providerName: card.controller.displayName
+    readonly property string namePrefix: card.controller.provider
+    readonly property url iconSource: card.controller.iconSource
+    readonly property real quotaPercent: card.hasData ? card.windowData.left_percent : 0
+    readonly property real timePercent: card.hasData ? card.windowData.time_left_percent : 0
+    readonly property color quotaColor: card.hasData
+        ? card.controller.colorFor(card.quotaPercent, card.windowData.limit_reached)
+        : PlasmaCore.Theme.textColor
+    readonly property string timeText: card.hasData ? card.windowData.reset_in : "—"
+    readonly property string resetDate: card.hasData ? card.windowData.reset_formatted : "--"
 
     readonly property bool showNotice: firstRow && !hasData
     readonly property string detailText: i18n("%1 · %2% quota left", fullLabel, Math.round(quotaPercent))
@@ -66,19 +71,19 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: PlasmaCore.Units.smallSpacing / 2
         anchors.rightMargin: PlasmaCore.Units.smallSpacing / 2
-        spacing: fullRoot.colGap
+        spacing: card.columns.colGap
 
         // Provider cell: logo (refresh button) + name, first row only.
         RowLayout {
-            Layout.preferredWidth: fullRoot.nameWidth
-            Layout.maximumWidth: fullRoot.nameWidth
+            Layout.preferredWidth: card.columns.nameWidth
+            Layout.maximumWidth: card.columns.nameWidth
             spacing: PlasmaCore.Units.smallSpacing / 2
             opacity: card.firstRow ? 1 : 0
 
             PlasmaComponents.ToolButton {
                 id: titleIcon
                 objectName: card.namePrefix + "TitleIcon"
-                Layout.preferredWidth: fullRoot.buttonWidth
+                Layout.preferredWidth: card.columns.buttonWidth
                 Layout.preferredHeight: Layout.preferredWidth
                 activeFocusOnTab: card.firstRow
                 text: i18n("Refresh %1", card.providerName)
@@ -117,7 +122,7 @@ Item {
         }
 
         PlasmaComponents.Label {
-            Layout.preferredWidth: fullRoot.tagWidth
+            Layout.preferredWidth: card.columns.tagWidth
             text: card.label
             opacity: 0.75
             elide: Text.ElideRight
@@ -151,7 +156,7 @@ Item {
 
         PlasmaComponents.Label {
             objectName: card.namePrefix + "ResetIn"
-            Layout.preferredWidth: fullRoot.timeWidth
+            Layout.preferredWidth: card.columns.timeWidth
             horizontalAlignment: Text.AlignRight
             text: card.hasData ? card.timeText : "—"
             color: PlasmaCore.Theme.highlightColor
@@ -162,7 +167,7 @@ Item {
         PlasmaComponents.ToolButton {
             id: refreshButton
             objectName: card.namePrefix + "Refresh"
-            Layout.preferredWidth: fullRoot.buttonWidth
+            Layout.preferredWidth: card.columns.buttonWidth
             Layout.preferredHeight: Layout.preferredWidth
             opacity: card.firstRow ? 1 : 0
             activeFocusOnTab: card.firstRow
