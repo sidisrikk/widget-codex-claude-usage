@@ -86,10 +86,6 @@ Item {
         return controller.refreshUsage();
     }
 
-    function launchCodex() {
-        executableSource.connectSource("nohup /usr/lib/chatgpt/ChatGPT >/dev/null 2>&1 &");
-    }
-
     function parseUsageOutput(raw) {
         try {
             var data = JSON.parse(raw);

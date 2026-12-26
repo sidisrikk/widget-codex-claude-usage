@@ -59,13 +59,14 @@ function registerCoreTests(test) {
         assert.equal(h.root.isRefreshing, true);
     });
 
-    test('unconditional disconnect, duplicate completions and launchCodex isolation', () => {
+    test('unconditional disconnect, duplicate completions and unrelated source isolation', () => {
         const h = harness(); h.startup(); const source = h.root.activeUsageSource;
-        h.root.launchCodex(); const codex = h.launches[1];
-        h.deliver(snapshot(), codex); assert.equal(h.root.isRefreshing, true);
+        const unrelated = 'unrelated-command';
+        assert.equal(h.root.launchCodex, undefined);
+        h.deliver(snapshot(), unrelated); assert.equal(h.root.isRefreshing, true);
         assert.equal(h.timer.starts, 0); assert.equal(h.root.hasData, false);
         h.deliver(failure(), source); const deadline = h.root.nextRefreshAt;
-        h.deliver(snapshot(), source); h.deliver('', codex);
+        h.deliver(snapshot(), source); h.deliver('', unrelated);
         assert.equal(h.root.nextRefreshAt, deadline); assert.equal(h.root.retryCount, 1);
         assert.equal(h.timer.starts, 1); assert.equal(h.disconnects.length, 4);
         assert.equal(h.root.hasData, false);
