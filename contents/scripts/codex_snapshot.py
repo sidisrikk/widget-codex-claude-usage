@@ -149,7 +149,10 @@ def build_snapshot(data, credits_list):
     session_window = None
     weekly_window = None
     for w in candidates:
-        if w.get("limit_window_seconds", 604800) <= 21600:
+        limit_sec = w.get("limit_window_seconds", 604800)
+        if not number(limit_sec) or limit_sec <= 0:
+            raise ValueError("Invalid quota duration")
+        if limit_sec <= 21600:
             if session_window is None:
                 session_window = w
         elif weekly_window is None:
@@ -157,7 +160,7 @@ def build_snapshot(data, credits_list):
 
     if weekly_window is None and session_window is None:
         raise ValueError("Invalid rate limit windows")
-    if weekly_window is None and len(candidates) == 1:
+    if weekly_window is None:
         weekly_window, session_window = session_window, None
 
     now_utc = datetime.now(timezone.utc)

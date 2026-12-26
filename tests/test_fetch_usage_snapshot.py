@@ -293,6 +293,32 @@ class FetchUsageSnapshotTests(FetchUsageCase):
         bad_resets.pop("resets")
         self.assertFalse(backend.valid_cached_snapshot(bad_resets))
 
+    def test_two_short_windows_do_not_crash_and_invalid_duration_rejected(self):
+        two_short = {
+            "plan_type": "plus",
+            "rate_limit": {
+                "allowed": True,
+                "limit_reached": False,
+                "primary_window": {"used_percent": 12, "limit_window_seconds": 18000, "reset_after_seconds": 3600},
+                "secondary_window": {"used_percent": 40, "limit_window_seconds": 18000, "reset_after_seconds": 7200},
+            },
+        }
+        snapshot = backend.build_snapshot(two_short, [])
+        self.assertTrue(backend.valid_cached_snapshot(snapshot))
+        self.assertEqual(len(snapshot["windows"]), 1)
+        self.assertEqual(snapshot["left_percent"], 88)
+
+        for bad in ("5h", True, None, 0, -10):
+            with self.subTest(limit_window_seconds=bad):
+                usage = copy.deepcopy(USAGE)
+                usage["rate_limit"]["primary_window"]["limit_window_seconds"] = bad
+                with self.assertRaises(ValueError):
+                    backend.build_snapshot(usage, [])
+                self.urlopen.side_effect = [response(usage), response({"credits": []})]
+                result = self.run_fetch()
+                self.assertEqual(result["status"], "error")
+                self.assertFalse(result["retryable"])
+
 
 if __name__ == "__main__":
     unittest.main()
