@@ -14,21 +14,31 @@ KDE Plasma 5.27 applet `org.kde.plasma.codexusage` (displayed as "AI Agent Usage
 widget-codex-usage/
 ├── contents/
 │   ├── scripts/                # One-shot backends; no persistent daemon
-│   │   ├── fetch_usage.py        # Codex quota + reset credits
+│   │   ├── fetch_usage.py        # Codex auth, HTTP, cache, CLI entry
+│   │   ├── codex_snapshot.py     # Codex snapshot builder and cache validator
 │   │   ├── fetch_claude_usage.py # Claude session/weekly windows (read-only Claude Code token)
 │   │   ├── fetch_agy_usage.py    # Antigravity Gemini 5h/weekly and Argon weekly windows (via agy CLI)
+│   │   ├── ai_usage_cli.py       # Terminal viewer CLI loop, arg parsing, parallel fetch
+│   │   ├── ai_usage_format.py    # Terminal viewer table, bar, resets, and color formatting
 │   │   └── usage_common.py       # Shared HTTP, offline pre-flight, retry-after, atomic cache write, windows snapshot helpers
 │   ├── ui/                     # Per-provider controller, sections and two representations
+│   │   ├── UsageValidator.js     # Stateless ES5 validation, shell quoting, and status colors
 │   │   ├── UsageWindowCard.qml   # One tooltip-style table row per quota window
 │   │   ├── WindowsSection.qml    # Table rows per window (Claude, Antigravity)
 │   ├── config/                 # KConfig schema and category registration
 │   └── icons/                  # codex.png, claude.png, antigravity.png, app-icon.svg (applet/tray icon)
 ├── tests/
-│   ├── test_fetch_usage.py     # Mocked Codex backend boundary tests
+│   ├── fetch_usage_support.py  # Shared Codex backend test harness and fixtures
+│   ├── test_fetch_usage.py     # Mocked Codex HTTP/auth/offline/cache-write tests
+│   ├── test_fetch_usage_snapshot.py # Mocked Codex snapshot/schema/legacy-cache tests
 │   ├── test_fetch_claude_usage.py # Mocked Claude backend boundary tests
 │   ├── test_fetch_agy_usage.py # Mocked Antigravity backend boundary tests
+│   ├── test_ai_usage_cli.py    # Terminal viewer CLI tests
 │   ├── test_usage_common.py    # Default-route and pre-flight network helper tests
-│   └── test_scheduler.js       # Executes production QML JavaScript in Node
+│   ├── scheduler_harness.js    # Shared QML VM harness and fixture builders
+│   ├── scheduler_core_tests.js # Core controller/scheduler/cache tests
+│   ├── scheduler_provider_tests.js # Provider/UI/tooltip/hover-refresh tests
+│   └── test_scheduler.js       # Node entry point running scheduler test suites
 ├── docs/ideas/                # Design notes (not shipped)
 ├── metadata.json              # Plasma plugin identity, main-script pointer, System Tray registration
 ├── install.sh                 # Package install/upgrade and shell reload
@@ -40,11 +50,12 @@ widget-codex-usage/
 
 | Task | Location | Notes |
 |------|----------|-------|
-| Codex auth, HTTP, cache, payload | `contents/scripts/fetch_usage.py` | Stdlib only; weekly quota required, 5h session (`has_session`, `session_*`) and credit request optional; validates 0..100% ranges and positive durations; delegates atomic write and format to usage_common.py |
+| Codex auth, HTTP, cache, payload | `contents/scripts/fetch_usage.py`, `contents/scripts/codex_snapshot.py` | Stdlib only; `fetch_usage.py` owns auth/HTTP/cache I/O and re-exports `build_snapshot`/`valid_cached_snapshot` from `codex_snapshot.py` |
 | Claude auth, HTTP, cache, windows | `contents/scripts/fetch_claude_usage.py` | Reads `~/.claude/.credentials.json` only; expired token → `auth_expired` without request; adds `7d Fable` from `limits[]` (`weekly_scoped`, model `Fable`, no surface); validates 0..100% and strict boolean `has_data` |
 | Antigravity execution, cache, windows | `contents/scripts/fetch_agy_usage.py` | Runs `agy -p /usage --output-format json`; filters strictly to `gemini-5h`, `gemini-weekly`, and `gemini-argon*`; ignores third-party Claude/GPT buckets |
+| Terminal viewer CLI | `contents/scripts/ai_usage_cli.py`, `contents/scripts/ai_usage_format.py` | `ai_usage_cli.py` owns args, parallel live fetch, watch loop, and frame rendering; `ai_usage_format.py` owns ANSI colors, table/bar/resets layout |
 | Shared fetch helpers | `contents/scripts/usage_common.py` | `ensure_online(host)` probes default route and TCP (proxy-aware) before any HTTP/CLI call; `run()` classifies failures (401 → `auth_expired`, 403 → `auth_error`) and prints one JSON object; `write_json_atomic()` fsyncs and replaces caches; windows contract validators and builders |
-| State, retries, response validation | `contents/ui/UsageController.qml` | One instance per provider; owns executable source, `shellQuote` (URL-decoded, apostrophe-safe), deadlines, snapshot age, `colorFor` |
+| State, retries, response validation | `contents/ui/UsageController.qml`, `contents/ui/UsageValidator.js` | One controller per provider; delegates pure validation, `shellQuote` (URL-decoded upstream), and `colorFor` to stateless `.pragma library` `UsageValidator.js` |
 | Provider wiring, tooltip, refresh action | `contents/ui/main.qml` | Exposes `root.codex`, `root.claude`, `root.agy`, `root.providers`, `providerSummary`, `refreshStale` |
 | Rich tooltip | `contents/ui/Tooltip.qml` | One row per provider from `root.providerSummary`: 5h or 7d tag, quota-left and time-left bars |
 | Panel gauges and percentages | `contents/ui/CompactRepresentation.qml`, `contents/ui/UsageRing.qml` | One ring per provider; horizontal/vertical layouts; hides unavailable quota; in the System Tray shows only `app-icon.svg` |
@@ -57,7 +68,7 @@ widget-codex-usage/
 | Settings | `contents/ui/configGeneral.qml`, `contents/config/main.xml` | Keep `cfg_*` aliases and schema names aligned |
 | Settings category | `contents/config/config.qml` | Registers `configGeneral.qml` as General |
 | Plugin entry and packaging | `metadata.json`, `install.sh` | `X-Plasma-MainScript` is `ui/main.qml` |
-| Fast regressions | `tests/test_fetch_usage.py`, `tests/test_fetch_claude_usage.py`, `tests/test_fetch_agy_usage.py`, `tests/test_usage_common.py`, `tests/test_scheduler.js` | Mocked HTTP/subproc/time, fsync/atomic replace, strict validation and production-function VM |
+| Fast regressions | `tests/fetch_usage_support.py`, `tests/test_fetch_usage.py`, `tests/test_fetch_usage_snapshot.py`, `tests/test_fetch_claude_usage.py`, `tests/test_fetch_agy_usage.py`, `tests/test_ai_usage_cli.py`, `tests/test_usage_common.py`, `tests/scheduler_harness.js`, `tests/scheduler_core_tests.js`, `tests/scheduler_provider_tests.js`, `tests/test_scheduler.js` | Mocked HTTP/subproc/time, fsync/atomic replace, strict validation, CLI formatting, and production-function VM |
 | Development check commands | `README.md` | Mocked checks and local `plasmawindowed` preview |
 
 ## CODE MAP
@@ -71,13 +82,13 @@ Python definitions/imports were checked with AST search; JavaScript symbols/refe
 | `format_relative_time` | Function | `contents/scripts/usage_common.py` | Unmeasured | Formats fractional durations as whole integer seconds |
 | `fetch` | Function | `contents/scripts/fetch_usage.py`, `fetch_claude_usage.py` | Unmeasured | Calls `run` with provider-specific loaders/messages |
 | `fetch_result` | Function | `contents/scripts/fetch_usage.py` | Unmeasured | Reads credentials and requests live quota |
-| `build_snapshot` | Function | `contents/scripts/fetch_usage.py` | Unmeasured | Builds quota, cycle and sorted reset entries; validates 0..100% and durations |
-| `valid_cached_snapshot` | Function | `contents/scripts/fetch_usage.py`, `fetch_claude_usage.py` | Unmeasured | Enforces strict boolean `has_data is True` and `0 <= used_percent, left_percent <= 100` |
+| `build_snapshot` | Function | `contents/scripts/codex_snapshot.py` | Unmeasured | Builds quota, cycle and sorted reset entries; validates 0..100% and durations |
+| `valid_cached_snapshot` | Function | `contents/scripts/codex_snapshot.py`, `fetch_claude_usage.py` | Unmeasured | Enforces strict boolean `has_data is True` and `0 <= used_percent, left_percent <= 100` |
 | `ensure_online` | Function | `contents/scripts/usage_common.py` | 3 fetchers | Raises `OSError` when offline so `run` returns `offline` fast |
 | `parse_retry_after` | Function | `contents/scripts/usage_common.py` | Unmeasured | Parses seconds or HTTP date for 429 cooldown |
 | `build_window` | Function | `contents/scripts/fetch_claude_usage.py` | Unmeasured | Maps one Claude limit window to a quota/time pair |
-| `shellQuote` | Function | `contents/ui/UsageController.qml` | Unmeasured | URL-decodes and single-quotes script paths safely including apostrophes |
-| `harness` | Function | `tests/test_scheduler.js` | Unmeasured | Runs extracted `UsageController.qml` functions/bindings per provider with fake time |
+| `shellQuote` | Function | `contents/ui/UsageValidator.js` | Unmeasured | Single-quotes decoded script paths safely including apostrophes |
+| `harness` | Function | `tests/scheduler_harness.js` | Unmeasured | Runs extracted `UsageController.qml` functions/bindings per provider with fake time |
 
 ## CONVENTIONS
 
@@ -93,6 +104,7 @@ Python definitions/imports were checked with AST search; JavaScript symbols/refe
 - Script paths: `UsageController` resolves script URLs via `Qt.resolvedUrl`, decodes URI encoding (`decodeURIComponent`), and shell-quotes via `shellQuote` to handle spaces and apostrophes safely.
 - Relative durations: fractional seconds are truncated to whole integer seconds before formatting as compact countdown strings.
 - Unknown reset countdowns use JSON `null`, never Infinity; credit records require string IDs. Legacy cache normalization happens in `load_cache`.
+- File size limits: production source files under `contents/` must stay at or below 300 LOC; test files under `tests/` must stay at or below 500 LOC. Split cohesive helper modules rather than growing monolithic files.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 
@@ -111,7 +123,8 @@ Python definitions/imports were checked with AST search; JavaScript symbols/refe
 - Never map HTTP 403 to generic error: 403 is `auth_error` requiring re-login.
 - Never pass raw, unquoted, or URL-escaped script paths to `executableSource`.
 - Never make popup geometry depend on fetch status: keep placeholder rows and the fixed-height status footer; a no-data provider shows its status in the first row, not a collapsed row. The popup scrolls vertically when the host gives less height; Claude placeholders reserve the two-window size.
-- Keep `contents/scripts/fetch_*.py`, `install.sh` and `uninstall.sh` executable.
+- Never let a production file under `contents/` exceed 300 lines or a test file under `tests/` exceed 500 lines; extract focused modules before crossing the limit.
+- Keep `contents/scripts/fetch_*.py`, `contents/scripts/ai_usage_cli.py`, `install.sh` and `uninstall.sh` executable.
 
 ## UNIQUE STYLES
 
