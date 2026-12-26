@@ -15,29 +15,23 @@ import urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from codex_snapshot import build_snapshot, migrate_legacy_cache, valid_cached_snapshot  # noqa: E402,F401
 from usage_common import (format_relative_time, format_time_left, parse_iso_time, parse_retry_after,  # noqa: E402,F401
-                          ensure_online, failure, request_json, run, write_json_atomic)
+                          ProviderSpec, ensure_online, failure, load_json_cache, request_json,
+                          run_provider, write_json_atomic)
 
 CACHE_FILE = os.path.expanduser("~/.cache/codex_usage.json")
 AUTH_FILE = os.path.expanduser("~/.codex/auth.json")
 USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
 CREDITS_URL = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"
+SPEC = ProviderSpec(
+    key="codex",
+    label="Codex",
+    expired_message="Auth token expired. Please run 'codex login'.",
+    denied_message="Access denied. Check your Codex account and log in again.",
+)
 
 
 def load_cache():
-    if os.path.exists(CACHE_FILE):
-        try:
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            # Older snapshots used flat fields and/or Infinity countdowns.
-            data = migrate_legacy_cache(data)
-            if data is None:
-                return None
-            json.dumps(data, allow_nan=False)
-            if valid_cached_snapshot(data):
-                return data
-        except Exception:
-            return None
-    return None
+    return load_json_cache(CACHE_FILE, validator=valid_cached_snapshot, migrate=migrate_legacy_cache)
 
 
 def save_cache(data):
@@ -78,8 +72,7 @@ def fetch_result(cached):
 
 
 def fetch():
-    run(load_cache, fetch_result, "Auth token expired. Please run 'codex login'.",
-        "Access denied. Check your Codex account and log in again.")
+    run_provider(SPEC, load_cache, fetch_result)
 
 
 if __name__ == "__main__":

@@ -14,13 +14,20 @@ import urllib.parse
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from usage_common import (number, parse_iso_time, ensure_online, failure, request_json, run,  # noqa: E402
+from usage_common import (number, parse_iso_time, ProviderSpec, ensure_online, failure,  # noqa: E402
+                          load_json_cache, request_json, run_provider,
                           valid_windows_snapshot, window_entry, windows_snapshot, write_json_atomic)
 
 CACHE_FILE = os.path.expanduser("~/.cache/claude_usage.json")
 AUTH_FILE = os.path.expanduser("~/.claude/.credentials.json")
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 EXPIRED_MESSAGE = "Claude token expired. Open Claude Code to refresh it."
+SPEC = ProviderSpec(
+    key="claude",
+    label="Claude",
+    expired_message=EXPIRED_MESSAGE,
+    denied_message="Access denied. Log in to Claude Code again.",
+)
 
 # (response key, window id, label, window length in seconds)
 WINDOWS = (
@@ -36,16 +43,7 @@ valid_cached_snapshot = valid_windows_snapshot
 
 
 def load_cache():
-    if os.path.exists(CACHE_FILE):
-        try:
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            json.dumps(data, allow_nan=False)
-            if valid_cached_snapshot(data):
-                return data
-        except Exception:
-            return None
-    return None
+    return load_json_cache(CACHE_FILE, validator=valid_cached_snapshot)
 
 
 def save_cache(data):
@@ -116,8 +114,7 @@ def fetch_result(cached):
 
 
 def fetch():
-    run(load_cache, fetch_result, EXPIRED_MESSAGE,
-        "Access denied. Log in to Claude Code again.")
+    run_provider(SPEC, load_cache, fetch_result)
 
 
 if __name__ == "__main__":

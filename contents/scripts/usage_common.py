@@ -15,6 +15,7 @@ import urllib.error
 import ssl
 import math
 import http.client
+from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone
 
@@ -40,6 +41,31 @@ def parse_iso_time(iso_str):
         clean_iso = iso_str.replace("Z", "+00:00")
         dt = datetime.fromisoformat(clean_iso)
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+@dataclass(frozen=True)
+class ProviderSpec:
+    key: str
+    label: str
+    expired_message: str
+    denied_message: str
+
+
+def load_json_cache(path, validator=valid_windows_snapshot, migrate=None):
+    """Load, optionally migrate, enforce finite JSON, and validate a cached snapshot."""
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if migrate is not None:
+            data = migrate(data)
+            if data is None:
+                return None
+        json.dumps(data, allow_nan=False)
+        return data if validator(data) else None
     except Exception:
         return None
 
@@ -195,3 +221,12 @@ def run(load_cache, fetch_result, expired_message, denied_message):
     """Classify failures and print one JSON result for the frontend."""
     result = execute(load_cache, fetch_result, expired_message, denied_message)
     print(json.dumps(result, allow_nan=False))
+
+
+def execute_provider(spec, fetch_result, load_cache=None):
+    return execute(load_cache or (lambda: None), fetch_result,
+                   spec.expired_message, spec.denied_message)
+
+
+def run_provider(spec, load_cache, fetch_result):
+    run(load_cache, fetch_result, spec.expired_message, spec.denied_message)

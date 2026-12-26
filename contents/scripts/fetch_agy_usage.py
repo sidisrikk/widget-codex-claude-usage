@@ -16,7 +16,8 @@ import subprocess
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from usage_common import (number, parse_iso_time, ensure_online, failure, run,  # noqa: E402
+from usage_common import (number, parse_iso_time, ProviderSpec, ensure_online, failure,  # noqa: E402
+                          load_json_cache, run_provider,
                           valid_windows_snapshot, window_entry, windows_snapshot, write_json_atomic)
 
 CACHE_FILE = os.path.expanduser("~/.cache/agy_usage.json")
@@ -25,6 +26,12 @@ COMMAND_ARGS = ("-p", "/usage", "--output-format", "json")
 PROBE_HOST = "oauth2.googleapis.com"
 TIMEOUT_SECONDS = 30
 SIGN_IN_MESSAGE = "Antigravity sign-in required. Run 'agy' and sign in."
+SPEC = ProviderSpec(
+    key="agy",
+    label="Antigravity",
+    expired_message=SIGN_IN_MESSAGE,
+    denied_message=SIGN_IN_MESSAGE,
+)
 
 # Display order: (window id, label, window length in seconds)
 GEMINI_5H = ("gemini_5h", "Gemini · 5 hour", 5 * 3600)
@@ -46,16 +53,7 @@ def window_spec(bucket):
 
 
 def load_cache():
-    if os.path.exists(CACHE_FILE):
-        try:
-            with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            json.dumps(data, allow_nan=False)
-            if valid_windows_snapshot(data):
-                return data
-        except Exception:
-            return None
-    return None
+    return load_json_cache(CACHE_FILE, validator=valid_windows_snapshot)
 
 
 def save_cache(data):
@@ -128,7 +126,7 @@ def fetch_result(cached):
 
 
 def fetch():
-    run(load_cache, fetch_result, SIGN_IN_MESSAGE, SIGN_IN_MESSAGE)
+    run_provider(SPEC, load_cache, fetch_result)
 
 
 if __name__ == "__main__":

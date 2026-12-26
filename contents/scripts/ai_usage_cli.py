@@ -36,7 +36,7 @@ from ai_usage_format import (  # noqa: E402,F401
 import fetch_agy_usage  # noqa: E402
 import fetch_claude_usage  # noqa: E402
 import fetch_usage  # noqa: E402
-from usage_common import execute  # noqa: E402
+from usage_common import execute_provider  # noqa: E402
 
 DEFAULT_REFRESH_MINUTES = 5.0
 REFRESH_STEPS = (1, 2, 5, 10, 20, 30)
@@ -44,15 +44,9 @@ AUTO_HOLD_DELAY = 2.0
 SPINNER_INTERVAL = 0.1
 
 PROVIDERS = (
-    ("codex", "Codex", fetch_usage,
-     "Auth token expired. Please run 'codex login'.",
-     "Access denied. Check your Codex account and log in again."),
-    ("claude", "Claude", fetch_claude_usage,
-     fetch_claude_usage.EXPIRED_MESSAGE,
-     "Access denied. Log in to Claude Code again."),
-    ("agy", "Antigravity", fetch_agy_usage,
-     fetch_agy_usage.SIGN_IN_MESSAGE,
-     fetch_agy_usage.SIGN_IN_MESSAGE),
+    (fetch_usage.SPEC, fetch_usage),
+    (fetch_claude_usage.SPEC, fetch_claude_usage),
+    (fetch_agy_usage.SPEC, fetch_agy_usage),
 )
 
 
@@ -85,7 +79,7 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--provider",
-        choices=[p[0] for p in PROVIDERS],
+        choices=[spec.key for spec, _module in PROVIDERS],
         help="Query only one provider.",
     )
     parser.add_argument(
@@ -101,22 +95,22 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def fetch_provider(spec):
-    key, _label, module, expired_msg, denied_msg = spec
+def fetch_provider(entry):
+    spec, module = entry
     # Never read cached snapshots; live fetch still refreshes caches on success.
-    result = execute(lambda: None, module.fetch_result, expired_msg, denied_msg)
-    return key, result
+    result = execute_provider(spec, module.fetch_result)
+    return spec.key, result
 
 
 def fetch_all(provider_filter=None, on_progress=None, tick_interval=SPINNER_INTERVAL):
-    selected = [p for p in PROVIDERS if provider_filter is None or p[0] == provider_filter]
+    selected = [entry for entry in PROVIDERS if provider_filter is None or entry[0].key == provider_filter]
     results = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(selected)) as pool:
-        future_to_key = {pool.submit(fetch_provider, spec): spec[0] for spec in selected}
+        future_to_key = {pool.submit(fetch_provider, entry): entry[0].key for entry in selected}
         pending = set(future_to_key)
         frame = 0
         if on_progress:
-            on_progress([(spec[0], spec[1], None) for spec in selected], frame)
+            on_progress([(spec.key, spec.label, None) for spec, _m in selected], frame)
             frame += 1
         while pending:
             done, pending = concurrent.futures.wait(
@@ -128,10 +122,10 @@ def fetch_all(provider_filter=None, on_progress=None, tick_interval=SPINNER_INTE
                 key, data = fut.result()
                 results[key] = data
             if on_progress and pending:
-                snapshot = [(spec[0], spec[1], results.get(spec[0])) for spec in selected]
+                snapshot = [(spec.key, spec.label, results.get(spec.key)) for spec, _m in selected]
                 on_progress(snapshot, frame)
                 frame += 1
-    return [(spec[0], spec[1], results[spec[0]]) for spec in selected]
+    return [(spec.key, spec.label, results[spec.key]) for spec, _m in selected]
 
 
 def next_refresh_step(current):

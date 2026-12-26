@@ -85,8 +85,9 @@ class AiUsageCliTests(unittest.TestCase):
             seen_cached.append(cached)
             raise OSError("offline")
 
-        spec_entry = ("codex", "Codex", type("M", (), {"fetch_result": staticmethod(fake_fetch)}), "exp", "den")
-        key, result = cli.fetch_provider(spec_entry)
+        spec = cli.fetch_usage.SPEC
+        entry = (spec, type("M", (), {"fetch_result": staticmethod(fake_fetch)}))
+        key, result = cli.fetch_provider(entry)
         self.assertEqual(key, "codex")
         self.assertEqual(seen_cached, [None])
         self.assertEqual(result["status"], "offline")
@@ -173,8 +174,8 @@ class AiUsageCliTests(unittest.TestCase):
         self.assertTrue(cli.has_extra_resets(CODEX_OK))
 
     def test_fetch_all_progress_reports_partial_mixed_results_until_all_done(self):
-        def fake_fetch_provider(spec):
-            key = spec[0]
+        def fake_fetch_provider(entry):
+            key = entry[0].key
             if key == "codex":
                 return key, CODEX_OK
             if key == "claude":
