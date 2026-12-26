@@ -62,9 +62,12 @@ function harness(provider = 'codex') {
     const poll = vm.runInContext(`(function() {${block(controllerQml.indexOf('onTriggered:', pollStart))}})`, context);
     const startup = vm.runInContext(`(function() {${block(controllerQml.indexOf('Component.onCompleted:'))}})`, context);
     const clockStart = controllerQml.indexOf('interval: 1000', pollStart);
-    const clockExpression = controllerQml.slice(clockStart).match(/onTriggered: (.+)/)[1];
+    const clockBlock = controllerQml.slice(clockStart, controllerQml.indexOf('}', clockStart));
+    const clockExpression = clockBlock.match(/onTriggered: (.+)/)[1];
+    const clockRunningExpression = clockBlock.match(/running: (.+)/)[1];
     const clock = () => vm.runInContext(clockExpression, context);
-    return { root, context, timer, launches, disconnects, poll, startup, clock,
+    const clockRunning = () => vm.runInContext(`(function() { with (controller) { return (${clockRunningExpression}); } })()`, context);
+    return { root, context, timer, launches, disconnects, poll, startup, clock, clockRunning,
         advance(ms) { now += ms; }, now: () => now,
         deliver(data, source = root.activeUsageSource, exitCode = 0) {
             completion(source, { stdout: typeof data === 'string' ? data : JSON.stringify(data), 'exit code': exitCode });

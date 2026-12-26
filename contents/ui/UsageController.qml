@@ -173,7 +173,7 @@ Item {
 
     Timer {
         interval: 1000
-        running: true
+        running: controller.isRetryWaiting || controller.serverCooldownSeconds > 0
         repeat: true
         onTriggered: controller.clockNow = Date.now()
     }

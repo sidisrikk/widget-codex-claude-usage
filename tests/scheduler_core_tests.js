@@ -72,6 +72,24 @@ function registerCoreTests(test) {
         assert.equal(h.root.hasData, false);
     });
 
+    test('1s clock timer runs only during retry wait or server cooldown', () => {
+        const h = harness(); h.startup();
+        assert.equal(h.clockRunning(), false);
+        h.deliver(snapshot());
+        assert.equal(h.clockRunning(), false);
+        h.root.refreshUsage(); h.deliver(failure());
+        assert.equal(h.clockRunning(), true);
+        h.root.refreshUsage(); h.deliver(snapshot());
+        assert.equal(h.clockRunning(), false);
+        h.root.refreshUsage(); h.deliver(failure({ status: 'error', retryable: true, retry_after_seconds: 2 }));
+        assert.equal(h.clockRunning(), true);
+        h.advance(2000); h.clock();
+        assert.equal(h.root.serverCooldownSeconds, 0);
+        assert.equal(h.clockRunning(), true); // Still waiting on retry backoff.
+        h.root.refreshUsage(); h.deliver(snapshot());
+        assert.equal(h.clockRunning(), false);
+    });
+
     test('executable paths are shell-quoted including apostrophes', () => {
         const h = harness(); h.startup();
         assert.equal(h.launches[0], "python3 '/mock dir/fetch_usage.py'");
