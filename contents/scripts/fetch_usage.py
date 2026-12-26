@@ -13,7 +13,7 @@ import time  # noqa: F401
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from codex_snapshot import build_snapshot, valid_cached_snapshot  # noqa: E402,F401
+from codex_snapshot import build_snapshot, migrate_legacy_cache, valid_cached_snapshot  # noqa: E402,F401
 from usage_common import (format_relative_time, format_time_left, parse_iso_time, parse_retry_after,  # noqa: E402,F401
                           ensure_online, failure, request_json, run, write_json_atomic)
 
@@ -28,17 +28,13 @@ def load_cache():
         try:
             with open(CACHE_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                # Older successful snapshots used Infinity for unknown countdowns.
-                # Migrate that sentinel without discarding the rest of the snapshot.
-                if isinstance(data, dict) and isinstance(data.get("resets"), list):
-                    for index, reset in enumerate(data["resets"]):
-                        if isinstance(reset, dict) and reset.get("remaining_seconds") == float("inf"):
-                            reset["remaining_seconds"] = None
-                        if isinstance(reset, dict) and reset.get("kind") == "credit" and not isinstance(reset.get("id"), str):
-                            reset["id"] = f"credit_{index}"
-                json.dumps(data, allow_nan=False)
-                if valid_cached_snapshot(data):
-                    return data
+            # Older snapshots used flat fields and/or Infinity countdowns.
+            data = migrate_legacy_cache(data)
+            if data is None:
+                return None
+            json.dumps(data, allow_nan=False)
+            if valid_cached_snapshot(data):
+                return data
         except Exception:
             return None
     return None

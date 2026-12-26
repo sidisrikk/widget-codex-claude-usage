@@ -18,23 +18,8 @@ Item {
     property string plan: "Loading..."
     property int usedPercent: 0
     property int leftPercent: 100
-    property real cycleElapsedPercent: 0.0
-    property real cycleElapsedDays: 0.0
-    property real cycleRemainingDays: 7.0
-    property string resetIn: "--"
-    property string resetFormatted: "--"
-    property var resetsList: []
-    property bool hasSession: false
-    property int sessionUsedPercent: 0
-    property int sessionLeftPercent: 100
-    property string sessionResetIn: "--"
-    property string sessionResetFormatted: "--"
-    property real sessionTimeLeftPercent: 0.0
-    property string sessionTimeLeftText: "—"
-    property int weeklyLeftPercent: 100
-    property int weeklyUsedPercent: 0
     property var windowsList: []
-    property bool allowed: true
+    property var resetsList: []
     property bool limitReached: false
     property string errorMessage: ""
     property string lastUpdated: "--:--:--"
@@ -151,13 +136,13 @@ Item {
     }
 
     function validSnapshot(data) {
-        return Validator.validSnapshot(controller.provider, data);
+        return Validator.validSnapshot(data);
     }
 
     function parseUsageOutput(raw) {
         try {
             var data = JSON.parse(raw);
-            if (!Validator.validResponse(controller.provider, data)) {
+            if (!Validator.validResponse(data)) {
                 throw new Error("Invalid usage response");
             }
             controller.status = data.status;
@@ -175,26 +160,8 @@ Item {
                 controller.usedPercent = data.used_percent;
                 controller.leftPercent = data.left_percent;
                 controller.limitReached = data.limit_reached;
-                if (controller.provider !== "codex") {
-                    controller.windowsList = data.windows;
-                } else {
-                    controller.cycleElapsedPercent = data.cycle_elapsed_percent;
-                    controller.cycleElapsedDays = data.cycle_elapsed_days;
-                    controller.cycleRemainingDays = data.cycle_remaining_days;
-                    controller.resetIn = data.reset_in;
-                    controller.resetFormatted = data.reset_formatted;
-                    controller.resetsList = data.resets;
-                    controller.allowed = data.allowed;
-                    controller.hasSession = data.has_session === true;
-                    controller.sessionUsedPercent = data.session_used_percent !== undefined ? data.session_used_percent : 0;
-                    controller.sessionLeftPercent = data.session_left_percent !== undefined ? data.session_left_percent : 100;
-                    controller.sessionResetIn = data.session_reset_in || "--";
-                    controller.sessionResetFormatted = data.session_reset_formatted || "--";
-                    controller.sessionTimeLeftPercent = data.session_time_left_percent !== undefined ? data.session_time_left_percent : 0.0;
-                    controller.sessionTimeLeftText = data.session_time_left_text || "—";
-                    controller.weeklyLeftPercent = data.weekly_left_percent !== undefined ? data.weekly_left_percent : data.left_percent;
-                    controller.weeklyUsedPercent = data.weekly_used_percent !== undefined ? data.weekly_used_percent : data.used_percent;
-                }
+                controller.windowsList = data.windows;
+                controller.resetsList = Array.isArray(data.resets) ? data.resets : [];
                 controller.lastSuccessfulAt = data.updated_at;
                 controller.lastUpdated = data.updated_formatted;
             }

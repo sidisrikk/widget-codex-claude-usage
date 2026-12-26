@@ -5,7 +5,7 @@ const {
     sources, block, harness, evaluateBinding, windowCardBindings, failure, snapshot,
 } = require('./scheduler_harness');
 
-const { qml, fullQml, cardQml, barQml, compactQml } = sources;
+const { qml, windowsQml, cardQml, barQml, compactQml } = sources;
 
 function registerCoreTests(test) {
     test('completion-based 15/30/60/120/300/600/600; busy and success reset', () => {
@@ -100,9 +100,7 @@ function registerCoreTests(test) {
         const cached = snapshot({ status: 'offline', retryable: true, cached: true });
         h.deliver(cached);
         const mapping = { plan: 'plan', usedPercent: 'used_percent', leftPercent: 'left_percent',
-            cycleElapsedPercent: 'cycle_elapsed_percent', cycleElapsedDays: 'cycle_elapsed_days',
-            cycleRemainingDays: 'cycle_remaining_days', resetIn: 'reset_in', resetFormatted: 'reset_formatted',
-            resetsList: 'resets', allowed: 'allowed', limitReached: 'limit_reached',
+            windowsList: 'windows', resetsList: 'resets', limitReached: 'limit_reached',
             lastSuccessfulAt: 'updated_at', lastUpdated: 'updated_formatted' };
         const check = () => {
             assert.equal(h.root.hasData, true);
@@ -246,14 +244,21 @@ print(json.dumps(results, allow_nan=False))
             .replace(/usage\./g, 'controller.');
         assert.equal(evaluateBinding(compactQml, displayExpression, noData), 0);
         assert.equal(evaluateBinding(compactQml, displayExpression, h), 28);
-        const cycleCard = fullQml.indexOf('UsageWindowCard {', fullQml.indexOf('objectName: "sessionCard"'));
+        const windowCard = windowsQml.indexOf('delegate: UsageWindowCard');
+        const i18nFn = (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text);
+        const formatQuota = vm.runInContext(`(function(label) { ${block(windowsQml.indexOf('function formatQuotaLabel(label) {'), windowsQml)} })`, vm.createContext({ i18n: i18nFn }));
+        const shortTag = vm.runInContext(`(function(label) { ${block(windowsQml.indexOf('function shortTag(label) {'), windowsQml)} })`, vm.createContext({ formatQuotaLabel: formatQuota, i18n: i18nFn }));
+        for (const state of [noData, h]) {
+            state.context.windowsSection = { controller: state.root, formatQuotaLabel: formatQuota, shortTag };
+            state.context.modelData = state.root.hasData ? state.root.windowsList[0] : { id: 'weekly', label: 'weekly' };
+        }
         const widths = [...barQml.matchAll(/width: (track\.width .+)/g)];
         assert.equal(widths.length, 2); // Quota half, then time half.
         for (const [state, expectedLabels, expectedWidths] of [
             [noData, ['', '—'], [0, 0]],
             [h, ['weekly · 28% quota left\nResets: Friday', '4d'], [28, 57.5]]
         ]) {
-            assert.deepEqual(windowCardBindings(state, fullQml, cycleCard), expectedLabels);
+            assert.deepEqual(windowCardBindings(state, windowsQml, windowCard), expectedLabels);
             state.context.track = { width: 100 };
             for (const name of ['quotaPercent', 'timePercent']) {
                 const expression = cardQml.match(new RegExp(`\\b${name}: (card\\.hasData .+)`))[1];

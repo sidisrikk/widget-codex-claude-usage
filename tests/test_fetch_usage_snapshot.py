@@ -20,17 +20,71 @@ class FetchUsageSnapshotTests(FetchUsageCase):
         self.assertIsInstance(result["resets"][-1]["id"], str)
         self.assertIsNone(result["resets"][-1]["remaining_seconds"])
 
+    def test_legacy_flat_cache_migrates_single_and_dual_windows(self):
+        legacy_single = {
+            "status": "ok", "cached": False, "has_data": True, "retryable": False,
+            "retry_after_seconds": None, "attempted_at": NOW - 100, "plan": "Plus",
+            "used_percent": 25, "left_percent": 75, "cycle_elapsed_percent": 40.0,
+            "cycle_elapsed_days": 2.8, "cycle_remaining_days": 4.2,
+            "reset_in": "4d 4h 48m", "reset_formatted": "Friday", "allowed": True,
+            "limit_reached": False, "updated_at": NOW - 100, "updated_formatted": "old time",
+            "resets": [{"id": "reset_weekly", "label": "weekly", "kind": "weekly",
+                        "countdown": "4d 4h 48m", "date": "Friday", "detail": "75% quota left",
+                        "is_urgent": False, "remaining_seconds": 362880}],
+        }
+        migrated_single = backend.migrate_legacy_cache(copy.deepcopy(legacy_single))
+        self.assertTrue(backend.valid_cached_snapshot(migrated_single))
+        self.assertEqual([w["id"] for w in migrated_single["windows"]], ["weekly"])
+        self.assertEqual(migrated_single["windows"][0]["left_percent"], 75)
+        self.assertEqual(migrated_single["windows"][0]["time_left_percent"], 60.0)
+        self.assertNotIn("cycle_elapsed_percent", migrated_single)
+
+        legacy_dual = copy.deepcopy(legacy_single)
+        legacy_dual.update({
+            "has_session": True, "session_used_percent": 10, "session_left_percent": 90,
+            "session_reset_in": "2h 0m", "session_reset_formatted": "Today 20:00",
+            "session_time_left_percent": 40.0, "session_time_left_text": "2.0h left",
+            "weekly_used_percent": 25, "weekly_left_percent": 75,
+        })
+        legacy_dual["resets"].insert(0, {
+            "id": "reset_session", "label": "5 hour", "kind": "session",
+            "countdown": "2h 0m", "date": "Today 20:00", "detail": "90% quota left",
+            "is_urgent": False, "remaining_seconds": 7200,
+        })
+        migrated_dual = backend.migrate_legacy_cache(legacy_dual)
+        self.assertTrue(backend.valid_cached_snapshot(migrated_dual))
+        self.assertEqual([w["id"] for w in migrated_dual["windows"]], ["session", "weekly"])
+        self.assertEqual(migrated_dual["windows"][0]["left_percent"], 90)
+        self.assertEqual(migrated_dual["windows"][1]["left_percent"], 75)
+        self.assertNotIn("has_session", migrated_dual)
+
+        invalid_legacy = copy.deepcopy(legacy_single)
+        invalid_legacy["cycle_elapsed_days"] = "old"
+        self.assertIsNone(backend.migrate_legacy_cache(invalid_legacy))
+
     def test_invalid_cache_schema_does_not_poison_network_retry(self):
         for field, value in (("plan", None), ("updated_at", -1), ("used_percent", True),
                              ("used_percent", -0.1), ("left_percent", 100.1),
                              ("has_data", 1), ("has_data", False),
-                             ("allowed", "yes"), ("resets", [None]), ("cycle_elapsed_days", "old")):
+                             ("windows", []), ("resets", [None]), ("limit_reached", "no")):
             with self.subTest(field=field):
                 snapshot = self.seed_cache()
                 snapshot[field] = value
                 self.cache.write_text(json.dumps(snapshot))
                 self.urlopen.side_effect = TimeoutError()
                 result = self.run_fetch()
+                self.assertTrue(result["retryable"])
+                self.assertFalse(result["has_data"])
+                self.assertIsNone(result["updated_at"])
+
+        for bad_seconds in (0, -1):
+            with self.subTest(window_seconds=bad_seconds):
+                snapshot = self.seed_cache()
+                snapshot["windows"][0]["window_seconds"] = bad_seconds
+                self.cache.write_text(json.dumps(snapshot))
+                self.urlopen.side_effect = TimeoutError()
+                result = self.run_fetch()
+                self.assertEqual(result["status"], "offline")
                 self.assertTrue(result["retryable"])
                 self.assertFalse(result["has_data"])
                 self.assertIsNone(result["updated_at"])
@@ -191,13 +245,12 @@ class FetchUsageSnapshotTests(FetchUsageCase):
         self.urlopen.side_effect = [response(dual_usage), http_error(503)]
         result = self.run_fetch()
         self.assertEqual(result["status"], "ok")
-        self.assertTrue(result["has_session"])
-        self.assertEqual(result["session_used_percent"], 3)
-        self.assertEqual(result["session_left_percent"], 97)
-        self.assertEqual(result["weekly_used_percent"], 32)
-        self.assertEqual(result["weekly_left_percent"], 68)
+        self.assertEqual([w["id"] for w in result["windows"]], ["session", "weekly"])
+        session, weekly = result["windows"]
+        self.assertEqual((session["used_percent"], session["left_percent"]), (3.0, 97))
+        self.assertEqual((weekly["used_percent"], weekly["left_percent"]), (32.0, 68))
         self.assertEqual(result["left_percent"], 68)
-        self.assertEqual(result["used_percent"], 32)
+        self.assertEqual(result["used_percent"], 32.0)
         labels = [r["label"] for r in result["resets"]]
         self.assertIn("5 hour", labels)
         self.assertIn("weekly", labels)
@@ -205,7 +258,7 @@ class FetchUsageSnapshotTests(FetchUsageCase):
         self.assertEqual(result["resets"][1]["label"], "weekly")
         self.assertTrue(backend.valid_cached_snapshot(result))
 
-    def test_cached_session_validation(self):
+    def test_cached_windows_validation(self):
         dual_usage = {
             "plan_type": "plus",
             "rate_limit": {
@@ -228,15 +281,17 @@ class FetchUsageSnapshotTests(FetchUsageCase):
         }
         snapshot = backend.build_snapshot(dual_usage, [])
         self.assertTrue(backend.valid_cached_snapshot(snapshot))
-        for field, value in (("has_session", "true"),
-                             ("session_used_percent", -1), ("session_used_percent", 101),
-                             ("session_left_percent", -1), ("session_left_percent", 101),
-                             ("session_reset_in", 123), ("session_reset_formatted", None),
-                             ("weekly_left_percent", 101), ("weekly_used_percent", -1)):
+        for field, value in (("used_percent", -1), ("used_percent", 101),
+                             ("left_percent", -1), ("left_percent", 101),
+                             ("reset_in", 123), ("reset_formatted", None),
+                             ("time_left_percent", 101), ("limit_reached", "no")):
             with self.subTest(field=field, value=value):
                 candidate = copy.deepcopy(snapshot)
-                candidate[field] = value
+                candidate["windows"][0][field] = value
                 self.assertFalse(backend.valid_cached_snapshot(candidate))
+        bad_resets = copy.deepcopy(snapshot)
+        bad_resets.pop("resets")
+        self.assertFalse(backend.valid_cached_snapshot(bad_resets))
 
 
 if __name__ == "__main__":

@@ -17,16 +17,15 @@ spec.loader.exec_module(cli)
 CODEX_OK = {
     "status": "ok",
     "has_data": True,
-    "has_session": True,
-    "session_left_percent": 80,
-    "session_used_percent": 20,
-    "session_reset_in": "2h 15m",
-    "weekly_left_percent": 65,
-    "weekly_used_percent": 35,
     "left_percent": 65,
     "used_percent": 35,
-    "reset_in": "4d 3h 10m",
     "limit_reached": False,
+    "windows": [
+        {"id": "session", "label": "5 hour", "left_percent": 80,
+         "reset_in": "2h 15m", "limit_reached": False},
+        {"id": "weekly", "label": "weekly", "left_percent": 65,
+         "reset_in": "4d 3h 10m", "limit_reached": False},
+    ],
     "resets": [
         {"id": "reset_session", "label": "5 hour", "kind": "session",
          "countdown": "2h 15m", "date": "Sat, 26 Dec 15:30", "is_urgent": False},
@@ -134,6 +133,33 @@ class AiUsageCliTests(unittest.TestCase):
         self.assertEqual(done_table.splitlines()[4], "")
         self.assertEqual(done_table.splitlines()[7], "")
 
+    def test_format_table_renders_real_codex_backend_snapshot(self):
+        raw_usage = {
+            "plan_type": "plus",
+            "rate_limit": {
+                "allowed": True,
+                "limit_reached": False,
+                "primary_window": {
+                    "used_percent": 15,
+                    "limit_window_seconds": 18000,
+                    "reset_after_seconds": 7200,
+                    "reset_at": int(time.time()) + 7200,
+                },
+                "secondary_window": {
+                    "used_percent": 40,
+                    "limit_window_seconds": 604800,
+                    "reset_after_seconds": 259200,
+                    "reset_at": int(time.time()) + 259200,
+                },
+            },
+        }
+        snapshot = cli.fetch_usage.build_snapshot(raw_usage, [{"id": "c1", "expires_at": "2099-01-01T00:00:00Z"}])
+        table = cli.format_table([("codex", "Codex", snapshot)], use_color=False, footer="Updated 12:00:00")
+        self.assertIn("5 hour", table)
+        self.assertIn("weekly", table)
+        self.assertIn("Codex Resets", table)
+        self.assertIn("Credit", table)
+
     def test_codex_resets_hidden_when_only_standard_windows(self):
         codex_no_credits = dict(CODEX_OK, resets=[
             {"id": "reset_session", "label": "5 hour", "kind": "session",
@@ -179,7 +205,7 @@ class AiUsageCliTests(unittest.TestCase):
             rc = cli.main(["--once", "--json", "--provider", "codex"])
         self.assertEqual(rc, 0)
         parsed = json.loads(buf.getvalue())
-        self.assertEqual(parsed["codex"]["weekly_left_percent"], 65)
+        self.assertEqual(parsed["codex"]["windows"][1]["left_percent"], 65)
 
     def test_main_once_all_failed_returns_nonzero(self):
         entries = [("agy", "Antigravity", AGY_OFFLINE)]

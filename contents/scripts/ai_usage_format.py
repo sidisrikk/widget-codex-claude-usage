@@ -102,31 +102,6 @@ def extract_rows(key, label, data, spinner=None, min_rows=RESERVED_ROWS):
         rows = [(label, DEFAULT_WINDOW_LABELS[0], None, short_status_tag(status), "—", status, False)]
         return pad_rows(rows, min_rows)
 
-    if key == "codex":
-        rows = []
-        if data.get("has_session"):
-            rows.append((
-                label,
-                "5 hour",
-                int(round(data["session_left_percent"])),
-                None,
-                data.get("session_reset_in", "--"),
-                status,
-                data.get("session_used_percent", 0) >= 100,
-            ))
-        weekly_left = data.get("weekly_left_percent", data.get("left_percent", 0))
-        weekly_used = data.get("weekly_used_percent", data.get("used_percent", 0))
-        rows.append((
-            "" if rows else label,
-            "weekly",
-            int(round(weekly_left)),
-            None,
-            data.get("reset_in", "--"),
-            status,
-            bool(data.get("limit_reached")) or weekly_used >= 100,
-        ))
-        return pad_rows(rows, min_rows)
-
     rows = []
     for idx, win in enumerate(data.get("windows", [])):
         rows.append((

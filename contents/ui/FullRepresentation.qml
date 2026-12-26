@@ -93,8 +93,16 @@ Item {
                     }
                 }
 
-                CodexSection {
+                WindowsSection {
                     objectName: "codexSection"
+                    namePrefix: "codex"
+                    controller: root.codex
+                    iconSource: Qt.resolvedUrl("../icons/codex.png")
+                    title: i18n("Codex")
+                    placeholderWindows: [
+                        {id: "session", label: i18n("5 hour")},
+                        {id: "weekly", label: i18n("weekly")}
+                    ]
                 }
 
                 WindowsSection {

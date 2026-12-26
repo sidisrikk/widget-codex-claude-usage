@@ -48,51 +48,42 @@ Item {
         var reached = usage.limitReached;
         var timeLeftPct = 0;
         var timeText = "—";
-        if (usage.provider === "codex") {
-            // An exhausted 7d window blocks use until it resets, whatever 5h has left: show the blocking 7d row.
-            var weeklyBlocks = usage.hasSession && usage.weeklyLeftPercent <= 0;
-            if (!weeklyBlocks && usage.hasSession && usage.sessionResetIn && usage.sessionResetIn !== "--") {
-                tag = "5 hour";
-                quotaLeft = usage.sessionLeftPercent;
-                reached = quotaLeft <= 0 || usage.limitReached;
-                timeLeftPct = usage.sessionTimeLeftPercent;
-                timeText = usage.sessionResetIn;
-            } else if (usage.resetIn && usage.resetIn !== "--") {
-                tag = "weekly";
-                quotaLeft = usage.weeklyLeftPercent;
-                reached = quotaLeft <= 0 || usage.limitReached;
-                timeLeftPct = Math.max(0, Math.min(100, 100.0 - usage.cycleElapsedPercent));
-                timeText = usage.resetIn;
-            } else {
-                var showSession = usage.hasSession && !weeklyBlocks;
-                tag = showSession ? "5 hour" : "weekly";
-                quotaLeft = showSession ? usage.sessionLeftPercent : usage.weeklyLeftPercent;
-                reached = quotaLeft <= 0 || usage.limitReached;
-            }
-        } else {
-            var chosen = null;
-            var chosenHasTimer = false;
-            var entries = usage.windowsList || [];
-            for (var i = 0; i < entries.length; i++) {
-                var entry = entries[i];
-                if (!entry || entry.window_seconds > 7 * 86400) continue;
-                var hasTimer = entry.remaining_seconds !== null
-                    && entry.reset_in && entry.reset_in !== "--" && entry.reset_in !== "Not started";
-                if (!chosen
-                    || entry.window_seconds < chosen.window_seconds
-                    || (entry.window_seconds === chosen.window_seconds && hasTimer && !chosenHasTimer)) {
-                    chosen = entry;
-                    chosenHasTimer = hasTimer;
+        var entries = usage.windowsList || [];
+        var blocking = null;
+        var blockingHasTimer = false;
+        var preferred = null;
+        var preferredHasTimer = false;
+        for (var i = 0; i < entries.length; i++) {
+            var entry = entries[i];
+            if (!entry || entry.window_seconds > 7 * 86400) continue;
+            var hasTimer = entry.remaining_seconds !== null
+                && entry.reset_in && entry.reset_in !== "--" && entry.reset_in !== "Not started";
+            var isBlocking = entry.limit_reached || entry.left_percent <= 0;
+            if (isBlocking) {
+                // An exhausted longer window blocks use even if a shorter window has quota left.
+                if (!blocking
+                    || entry.window_seconds > blocking.window_seconds
+                    || (entry.window_seconds === blocking.window_seconds && hasTimer && !blockingHasTimer)) {
+                    blocking = entry;
+                    blockingHasTimer = hasTimer;
                 }
             }
-            if (chosen) {
-                tag = chosen.window_seconds <= 5 * 3600 ? "5 hour" : "weekly";
-                quotaLeft = chosen.left_percent;
-                reached = chosen.limit_reached || quotaLeft <= 0;
-                if (chosen.remaining_seconds !== null && chosen.reset_in && chosen.reset_in !== "--") {
-                    timeLeftPct = chosen.time_left_percent;
-                    timeText = chosen.reset_in;
-                }
+            if (!preferred
+                || entry.window_seconds < preferred.window_seconds
+                || (entry.window_seconds === preferred.window_seconds && hasTimer && !preferredHasTimer)) {
+                preferred = entry;
+                preferredHasTimer = hasTimer;
+            }
+        }
+        var chosen = blocking || preferred;
+        if (chosen) {
+            tag = chosen.window_seconds <= 6 * 3600 ? "5 hour" : "weekly";
+            quotaLeft = chosen.left_percent;
+            reached = chosen.limit_reached || quotaLeft <= 0 || usage.limitReached;
+            if (chosen.remaining_seconds !== null && chosen.reset_in
+                && chosen.reset_in !== "--" && chosen.reset_in !== "Not started") {
+                timeLeftPct = chosen.time_left_percent;
+                timeText = chosen.reset_in;
             }
         }
         var roundedQuota = Math.round(quotaLeft);

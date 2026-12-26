@@ -180,8 +180,14 @@ ColumnLayout {
                         color: {
                             if (modelData.is_urgent) return "#e67e22";
                             if (modelData.kind === "placeholder") return PlasmaCore.Theme.disabledTextColor;
-                            if (modelData.kind === "session") return codex.colorFor(codex.sessionLeftPercent, codex.sessionLeftPercent <= 0);
-                            if (modelData.kind === "weekly") return codex.colorFor(codex.weeklyLeftPercent, codex.weeklyLeftPercent <= 0);
+                            if (modelData.kind === "session" || modelData.kind === "weekly") {
+                                var list = codex.windowsList || [];
+                                for (var w = 0; w < list.length; w++) {
+                                    if (list[w] && list[w].id === modelData.kind) {
+                                        return codex.colorFor(list[w].left_percent, list[w].limit_reached || list[w].left_percent <= 0);
+                                    }
+                                }
+                            }
                             return PlasmaCore.Theme.highlightColor;
                         }
                         Layout.alignment: Qt.AlignVCenter

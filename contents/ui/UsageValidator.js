@@ -27,48 +27,14 @@ function finiteNumber(value) {
     return typeof value === "number" && isFinite(value);
 }
 
-function validCodexSnapshot(data) {
-    if (typeof data.plan !== "string" || typeof data.reset_in !== "string"
-            || typeof data.reset_formatted !== "string" || !Array.isArray(data.resets)
-            || typeof data.allowed !== "boolean" || typeof data.limit_reached !== "boolean"
-            || !finiteNumber(data.updated_at) || data.updated_at < 0
-            || typeof data.updated_formatted !== "string") {
-        return false;
+function validReset(reset) {
+    if (!reset || typeof reset !== "object") return false;
+    var strings = ["id", "label", "kind", "countdown", "date", "detail"];
+    for (var k = 0; k < strings.length; k++) {
+        if (typeof reset[strings[k]] !== "string") return false;
     }
-    var numbers = ["used_percent", "left_percent", "cycle_elapsed_percent",
-                   "cycle_elapsed_days", "cycle_remaining_days"];
-    for (var i = 0; i < numbers.length; i++) {
-        if (!finiteNumber(data[numbers[i]])) return false;
-    }
-    if (data.has_session !== undefined) {
-        if (typeof data.has_session !== "boolean") return false;
-        if (data.has_session) {
-            if (!finiteNumber(data.session_used_percent) || !finiteNumber(data.session_left_percent)
-                    || typeof data.session_reset_in !== "string"
-                    || typeof data.session_reset_formatted !== "string") {
-                return false;
-            }
-            if (data.session_time_left_percent !== undefined && !finiteNumber(data.session_time_left_percent)) {
-                return false;
-            }
-            if (data.session_time_left_text !== undefined && typeof data.session_time_left_text !== "string") {
-                return false;
-            }
-        }
-    }
-    if (data.weekly_left_percent !== undefined && !finiteNumber(data.weekly_left_percent)) return false;
-    if (data.weekly_used_percent !== undefined && !finiteNumber(data.weekly_used_percent)) return false;
-    for (var j = 0; j < data.resets.length; j++) {
-        var reset = data.resets[j];
-        if (!reset || typeof reset !== "object") return false;
-        var strings = ["id", "label", "kind", "countdown", "date", "detail"];
-        for (var k = 0; k < strings.length; k++) {
-            if (typeof reset[strings[k]] !== "string") return false;
-        }
-        if (typeof reset.is_urgent !== "boolean"
-                || !(reset.remaining_seconds === null || finiteNumber(reset.remaining_seconds))) return false;
-    }
-    return true;
+    return typeof reset.is_urgent === "boolean"
+        && (reset.remaining_seconds === null || finiteNumber(reset.remaining_seconds));
 }
 
 function validWindowsSnapshot(data) {
@@ -93,14 +59,20 @@ function validWindowsSnapshot(data) {
         if (typeof entry.limit_reached !== "boolean"
                 || !(entry.remaining_seconds === null || finiteNumber(entry.remaining_seconds))) return false;
     }
+    if (data.resets !== undefined) {
+        if (!Array.isArray(data.resets)) return false;
+        for (var r = 0; r < data.resets.length; r++) {
+            if (!validReset(data.resets[r])) return false;
+        }
+    }
     return true;
 }
 
-function validSnapshot(provider, data) {
-    return provider === "codex" ? validCodexSnapshot(data) : validWindowsSnapshot(data);
+function validSnapshot(data) {
+    return validWindowsSnapshot(data);
 }
 
-function validResponse(provider, data) {
+function validResponse(data) {
     var statuses = ["ok", "no_auth", "no_token", "auth_error", "auth_expired", "error", "offline"];
     return !!(data && typeof data === "object" && statuses.indexOf(data.status) >= 0
             && typeof data.retryable === "boolean" && typeof data.has_data === "boolean"
@@ -110,5 +82,5 @@ function validResponse(provider, data) {
             && (data.status !== "ok" || (data.has_data && !data.retryable && !data.cached))
             && (!data.retryable || data.status === "offline" || data.status === "error")
             && (data.error_message === undefined || typeof data.error_message === "string")
-            && (data.has_data ? validSnapshot(provider, data) : (data.updated_at === null && data.updated_formatted === null)));
+            && (data.has_data ? validSnapshot(data) : (data.updated_at === null && data.updated_formatted === null)));
 }

@@ -3,10 +3,10 @@ const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const {
     sources, block, harness, evaluateBinding, windowCardBindings,
-    failure, snapshot, claudeWindow, claudeSnapshot, claudeHarness, agyHarness, agySnapshot,
+    failure, codexWindow, snapshot, claudeWindow, claudeSnapshot, claudeHarness, agyHarness, agySnapshot,
 } = require('./scheduler_harness');
 
-const { mainQml, fullQml, resetsQml, windowsQml, cardQml, tooltipQml } = sources;
+const { mainQml, resetsQml, windowsQml, cardQml, tooltipQml } = sources;
 
 function registerProviderTests(test) {
     test('null reset remaining_seconds is unknown, not expired', () => {
@@ -16,37 +16,38 @@ function registerProviderTests(test) {
         assert.equal(vm.runInContext(expression, context), false);
     });
 
-    test('Codex dual-window snapshot validates, hydrates session metrics, and drives session bindings', () => {
+    test('Codex dual-window snapshot validates, hydrates windows, and drives window bindings', () => {
         const h = harness('codex'); h.startup();
         const dualSnapshot = {
             ...snapshot(),
             plan: 'Plus',
-            has_session: true,
-            session_used_percent: 5,
-            session_left_percent: 95,
-            session_reset_in: '4h 30m',
-            session_reset_formatted: 'Thu 14:00',
-            session_time_left_percent: 90.0,
-            session_time_left_text: '4.5h left',
-            weekly_used_percent: 40,
-            weekly_left_percent: 60,
             used_percent: 40,
             left_percent: 60,
+            windows: [
+                codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 5, left_percent: 95,
+                    reset_in: '4h 30m', reset_formatted: 'Thu 14:00', remaining_seconds: 16200,
+                    time_left_percent: 90.0, time_left_text: '4.5h left' }),
+                codexWindow({ used_percent: 40, left_percent: 60 }),
+            ],
             resets: [
                 { id: 'session', label: 'Session (5h)', kind: 'session', countdown: '4h 30m', date: 'Thu 14:00', detail: '95%', is_urgent: false, remaining_seconds: 16200 },
                 { id: 'weekly', label: '7d', kind: 'weekly', countdown: '4d', date: 'Friday', detail: '60%', is_urgent: false, remaining_seconds: 345600 }
             ]
         };
         h.deliver(dualSnapshot);
-        assert.equal(h.root.hasSession, true);
-        assert.equal(h.root.sessionLeftPercent, 95);
-        assert.equal(h.root.sessionUsedPercent, 5);
-        assert.equal(h.root.sessionResetIn, '4h 30m');
-        assert.equal(h.root.weeklyLeftPercent, 60);
+        assert.equal(h.root.windowsList.length, 2);
+        assert.equal(h.root.windowsList[0].left_percent, 95);
+        assert.equal(h.root.windowsList[0].reset_in, '4h 30m');
+        assert.equal(h.root.windowsList[1].left_percent, 60);
         assert.equal(h.root.leftPercent, 60);
 
-        const sessionCard = fullQml.indexOf('UsageWindowCard {');
-        assert.deepEqual(windowCardBindings(h, fullQml, sessionCard), ['5 hour · 95% quota left\nResets: Thu 14:00', '4h 30m']);
+        const windowCard = windowsQml.indexOf('delegate: UsageWindowCard');
+        const i18nFn = (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text);
+        const formatQuota = vm.runInContext(`(function(label) { ${block(windowsQml.indexOf('function formatQuotaLabel(label) {'), windowsQml)} })`, vm.createContext({ i18n: i18nFn }));
+        const shortTag = vm.runInContext(`(function(label) { ${block(windowsQml.indexOf('function shortTag(label) {'), windowsQml)} })`, vm.createContext({ formatQuotaLabel: formatQuota, i18n: i18nFn }));
+        h.context.windowsSection = { controller: h.root, formatQuotaLabel: formatQuota, shortTag };
+        h.context.modelData = h.root.windowsList[0];
+        assert.deepEqual(windowCardBindings(h, windowsQml, windowCard), ['5 hour · 95% quota left\nResets: Thu 14:00', '4h 30m']);
     });
 
     test('Codex compact resets filter keeps only soonest credit and exposes extra credits in tooltip', () => {
@@ -102,11 +103,12 @@ function registerProviderTests(test) {
         assert.equal(JSON.stringify(h.root.windowsList), JSON.stringify(claudeSnapshot().windows));
         assert.equal(JSON.stringify(h.root.resetsList), '[]');
         assert.equal(h.timer.interval, 600000);
-        const invalid = [snapshot(), claudeSnapshot({ windows: [] }), claudeSnapshot({ windows: [null] }),
+        const invalid = [claudeSnapshot({ windows: [] }), claudeSnapshot({ windows: [null] }),
             claudeSnapshot({ windows: [claudeWindow({ time_left_percent: '1' })] }),
             claudeSnapshot({ windows: [claudeWindow({ remaining_seconds: undefined })] }),
             claudeSnapshot({ windows: [claudeWindow({ limit_reached: 'no' })] }),
             claudeSnapshot({ windows: [claudeWindow({ reset_in: null })] }),
+            claudeSnapshot({ resets: [null] }),
             claudeSnapshot({ left_percent: Infinity }), claudeSnapshot({ plan: 7 })];
         for (const data of invalid) {
             const fresh = claudeHarness(); fresh.startup(); fresh.deliver(data);
@@ -115,7 +117,7 @@ function registerProviderTests(test) {
             assert.equal(h.root.leftPercent, 36); assert.equal(h.root.windowsList.length, 2);
         }
         const codex = harness(); codex.startup(); codex.deliver(claudeSnapshot());
-        assert.equal(codex.root.status, 'error'); assert.equal(codex.root.hasData, false);
+        assert.equal(codex.root.status, 'ok'); assert.equal(codex.root.hasData, true);
         const unknown = claudeHarness(); unknown.startup();
         unknown.deliver(claudeSnapshot({ windows: [claudeWindow({ remaining_seconds: null })] }));
         assert.equal(unknown.root.status, 'ok');
@@ -228,66 +230,98 @@ function registerProviderTests(test) {
 
         // Codex with 5h session prefers 5h; without 5h falls back to 7d.
         const codex5h = harness(); codex5h.startup();
-        codex5h.deliver(snapshot({ limit_reached: false, has_session: true, session_used_percent: 72, session_left_percent: 28,
-            session_reset_in: '2h 15m', session_reset_formatted: 'Today 20:00', session_time_left_percent: 45 }));
+        codex5h.deliver(snapshot({ limit_reached: false, windows: [
+            codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 72, left_percent: 28,
+                reset_in: '2h 15m', reset_formatted: 'Today 20:00', remaining_seconds: 8100, time_left_percent: 45 }),
+            codexWindow({ used_percent: 10, left_percent: 90 }),
+        ] }));
         assert.deepEqual(summary(codex5h.root), {
             ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 28, quotaColor: '#f39c12', timeLeftPct: 45, timeText: '2h 15m'
         });
 
         const codex7d = harness(); codex7d.startup();
-        codex7d.deliver(snapshot({ has_session: false, reset_in: '4d 6h', cycle_elapsed_percent: 40 }));
+        codex7d.deliver(snapshot({ windows: [codexWindow({ reset_in: '4d 6h', time_left_percent: 60 })] }));
         assert.deepEqual(summary(codex7d.root), {
             ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 28, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '4d 6h'
         });
 
         // Codex with exhausted 7d and remaining 5h shows the blocking 7d row, not a green 5h row.
         const codexWeeklyBlocked = harness(); codexWeeklyBlocked.startup();
-        codexWeeklyBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0,
-            weekly_used_percent: 100, weekly_left_percent: 0, limit_reached: true,
-            reset_in: '4d', cycle_elapsed_percent: 42.5,
-            has_session: true, session_used_percent: 5, session_left_percent: 95,
-            session_reset_in: '4h 30m', session_reset_formatted: 'Today 20:00', session_time_left_percent: 90 }));
+        codexWeeklyBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0, limit_reached: true, windows: [
+            codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 5, left_percent: 95,
+                reset_in: '4h 30m', reset_formatted: 'Today 20:00', remaining_seconds: 16200, time_left_percent: 90 }),
+            codexWindow({ used_percent: 100, left_percent: 0, limit_reached: true, reset_in: '4d', time_left_percent: 57.5 }),
+        ] }));
         assert.deepEqual(summary(codexWeeklyBlocked.root), {
             ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
         });
 
         // Codex with exhausted 5h and remaining 7d keeps the blocking 5h row.
         const codexSessionBlocked = harness(); codexSessionBlocked.startup();
-        codexSessionBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0,
-            weekly_used_percent: 40, weekly_left_percent: 60, limit_reached: true,
-            has_session: true, session_used_percent: 100, session_left_percent: 0,
-            session_reset_in: '1h 10m', session_reset_formatted: 'Today 18:00', session_time_left_percent: 23 }));
+        codexSessionBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0, limit_reached: true, windows: [
+            codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 100, left_percent: 0,
+                limit_reached: true, reset_in: '1h 10m', reset_formatted: 'Today 18:00', remaining_seconds: 4200, time_left_percent: 23 }),
+            codexWindow({ used_percent: 40, left_percent: 60 }),
+        ] }));
         assert.deepEqual(summary(codexSessionBlocked.root), {
             ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 23, timeText: '1h 10m'
         });
 
         // Both windows exhausted: 7d is the later reset, so show 7d.
         const codexBothBlocked = harness(); codexBothBlocked.startup();
-        codexBothBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0,
-            weekly_used_percent: 100, weekly_left_percent: 0, limit_reached: true, reset_in: '4d',
-            has_session: true, session_used_percent: 100, session_left_percent: 0,
-            session_reset_in: '1h 10m', session_reset_formatted: 'Today 18:00', session_time_left_percent: 23 }));
+        codexBothBlocked.deliver(snapshot({ used_percent: 100, left_percent: 0, limit_reached: true, windows: [
+            codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 100, left_percent: 0,
+                limit_reached: true, reset_in: '1h 10m', reset_formatted: 'Today 18:00', remaining_seconds: 4200, time_left_percent: 23 }),
+            codexWindow({ used_percent: 100, left_percent: 0, limit_reached: true, reset_in: '4d', time_left_percent: 57.5 }),
+        ] }));
         assert.deepEqual(summary(codexBothBlocked.root), {
             ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
         });
 
         // No reset timers: exhausted 7d still wins the fallback row.
         const codexNoTimer = harness(); codexNoTimer.startup();
-        codexNoTimer.deliver(snapshot({ used_percent: 100, left_percent: 0,
-            weekly_used_percent: 100, weekly_left_percent: 0, limit_reached: true, reset_in: '--',
-            has_session: true, session_used_percent: 5, session_left_percent: 95, session_reset_in: '--', session_reset_formatted: '--' }));
+        codexNoTimer.deliver(snapshot({ used_percent: 100, left_percent: 0, limit_reached: true, windows: [
+            codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 5, left_percent: 95,
+                reset_in: '--', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0 }),
+            codexWindow({ used_percent: 100, left_percent: 0, limit_reached: true,
+                reset_in: '--', remaining_seconds: null, time_left_percent: 0 }),
+        ] }));
         assert.deepEqual(summary(codexNoTimer.root), {
             ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 0, timeText: '—'
         });
 
         // Server limit_reached with quota left in both windows: 5h row turns red like the ring.
         const codexServerLimit = harness(); codexServerLimit.startup();
-        codexServerLimit.deliver(snapshot({ used_percent: 40, left_percent: 60,
-            weekly_used_percent: 40, weekly_left_percent: 60, limit_reached: true,
-            has_session: true, session_used_percent: 20, session_left_percent: 80,
-            session_reset_in: '3h', session_reset_formatted: 'Today 21:00', session_time_left_percent: 60 }));
+        codexServerLimit.deliver(snapshot({ used_percent: 40, left_percent: 60, limit_reached: true, windows: [
+            codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 20, left_percent: 80,
+                reset_in: '3h', reset_formatted: 'Today 21:00', remaining_seconds: 10800, time_left_percent: 60 }),
+            codexWindow({ used_percent: 40, left_percent: 60 }),
+        ] }));
         assert.deepEqual(summary(codexServerLimit.root), {
             ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 80, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '3h'
+        });
+
+        // Claude with exhausted 7d and remaining 5h shows the blocking 7d row too.
+        const claudeWeeklyBlocked = claudeHarness(); claudeWeeklyBlocked.startup();
+        claudeWeeklyBlocked.deliver(claudeSnapshot({ left_percent: 0, limit_reached: true, windows: [
+            claudeWindow({ id: 'session', label: '5 hour', used_percent: 10, left_percent: 90, window_seconds: 18000,
+                reset_in: '2h', remaining_seconds: 7200, time_left_percent: 40 }),
+            claudeWindow({ id: 'weekly', label: 'weekly', used_percent: 100, left_percent: 0, window_seconds: 604800,
+                reset_in: '4d 6h', remaining_seconds: 367200, time_left_percent: 60.7, limit_reached: true }),
+        ] }));
+        assert.deepEqual(summary(claudeWeeklyBlocked.root), {
+            ok: true, displayName: 'Claude', tag: 'weekly', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 60.7, timeText: '4d 6h'
+        });
+
+        // Codex with idle 5h session and active weekly intentionally prefers 5h (same as Claude/Antigravity).
+        const codex5hIdle = harness(); codex5hIdle.startup();
+        codex5hIdle.deliver(snapshot({ used_percent: 50, left_percent: 50, limit_reached: false, windows: [
+            codexWindow({ id: 'session', label: '5 hour', window_seconds: 18000, used_percent: 0, left_percent: 100,
+                reset_in: '--', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0, time_left_text: '—' }),
+            codexWindow({ used_percent: 50, left_percent: 50, reset_in: '1d 0h 0m', remaining_seconds: 86400, time_left_percent: 14.3 }),
+        ] }));
+        assert.deepEqual(summary(codex5hIdle.root), {
+            ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 100, quotaColor: '#2ecc71', timeLeftPct: 0, timeText: '—'
         });
 
         // Claude prefers 5h even when 5h has not started and 7d has an active timer.

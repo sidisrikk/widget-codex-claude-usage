@@ -7,7 +7,6 @@ const validatorSrc = fs.readFileSync('contents/ui/UsageValidator.js', 'utf8')
 const sources = {
     qml: fs.readFileSync('contents/ui/UsageController.qml', 'utf8'),
     mainQml: fs.readFileSync('contents/ui/main.qml', 'utf8'),
-    fullQml: fs.readFileSync('contents/ui/CodexSection.qml', 'utf8'),
     resetsQml: fs.readFileSync('contents/ui/CodexResets.qml', 'utf8'),
     windowsQml: fs.readFileSync('contents/ui/WindowsSection.qml', 'utf8'),
     cardQml: fs.readFileSync('contents/ui/UsageWindowCard.qml', 'utf8'),
@@ -108,13 +107,19 @@ function failure(extra = {}) {
         updated_formatted: null, error_message: 'Unavailable', ...extra };
 }
 
+function codexWindow(extra = {}) {
+    return { id: 'weekly', label: 'weekly', used_percent: 72, left_percent: 28, window_seconds: 604800,
+        reset_in: '4d', reset_formatted: 'Friday', remaining_seconds: 345600,
+        time_left_percent: 57.5, time_left_text: '4.0d left', limit_reached: false, ...extra };
+}
+
 function snapshot(extra = {}) {
     return { ...failure(), status: 'ok', retryable: false, has_data: true,
-        plan: 'Pro', used_percent: 72, left_percent: 28, cycle_elapsed_percent: 42.5,
-        cycle_elapsed_days: 3, cycle_remaining_days: 4, reset_in: '4d', reset_formatted: 'Friday',
+        plan: 'Pro', used_percent: 72, left_percent: 28,
+        windows: [codexWindow()],
         resets: [{ id: 'weekly', label: '7d', kind: 'weekly', countdown: '4d',
             date: 'Friday', detail: '28%', is_urgent: false, remaining_seconds: 345600 }],
-        allowed: false, limit_reached: true, updated_at: 111, updated_formatted: '12:34:56', ...extra };
+        limit_reached: true, updated_at: 111, updated_formatted: '12:34:56', ...extra };
 }
 
 function claudeWindow(extra = {}) {
@@ -161,5 +166,5 @@ function agySnapshot(extra = {}) {
 
 module.exports = {
     sources, block, harness, evaluateBinding, windowCardBindings,
-    failure, snapshot, claudeWindow, claudeSnapshot, claudeHarness, agyHarness, agySnapshot,
+    failure, codexWindow, snapshot, claudeWindow, claudeSnapshot, claudeHarness, agyHarness, agySnapshot,
 };
