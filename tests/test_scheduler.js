@@ -695,9 +695,9 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
         ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 80, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '3h'
     });
 
-    // Claude falls back to 7d when 5h has not started.
-    const claude7d = claudeHarness(); claude7d.startup();
-    claude7d.deliver(claudeSnapshot({ left_percent: 82, windows: [
+    // Claude prefers 5h even when 5h has not started and 7d has an active timer.
+    const claude5hIdle = claudeHarness(); claude5hIdle.startup();
+    claude5hIdle.deliver(claudeSnapshot({ left_percent: 82, windows: [
         { id: 'session', label: '5 hour', used_percent: 0, left_percent: 100, window_seconds: 18000,
           reset_in: 'Not started', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0,
           time_left_text: '—', limit_reached: false },
@@ -705,7 +705,18 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
           reset_in: '4d 6h', reset_formatted: 'Fri, 19 Dec 12:00', remaining_seconds: 367200,
           time_left_percent: 60.7, time_left_text: '4.2d left', limit_reached: false }
     ] }));
-    assert.deepEqual(summary(claude7d.root), {
+    assert.deepEqual(summary(claude5hIdle.root), {
+        ok: true, displayName: 'Claude', tag: '5 hour', quotaLeft: 100, quotaColor: '#2ecc71', timeLeftPct: 0, timeText: '—'
+    });
+
+    // Claude falls back to 7d only when no 5h window is present.
+    const claude7dOnly = claudeHarness(); claude7dOnly.startup();
+    claude7dOnly.deliver(claudeSnapshot({ left_percent: 82, windows: [
+        { id: 'weekly', label: 'weekly', used_percent: 18, left_percent: 82, window_seconds: 604800,
+          reset_in: '4d 6h', reset_formatted: 'Fri, 19 Dec 12:00', remaining_seconds: 367200,
+          time_left_percent: 60.7, time_left_text: '4.2d left', limit_reached: false }
+    ] }));
+    assert.deepEqual(summary(claude7dOnly.root), {
         ok: true, displayName: 'Claude', tag: 'weekly', quotaLeft: 82, quotaColor: '#2ecc71', timeLeftPct: 60.7, timeText: '4d 6h'
     });
 

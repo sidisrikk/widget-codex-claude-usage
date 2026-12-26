@@ -70,22 +70,21 @@ Item {
                 reached = quotaLeft <= 0 || usage.limitReached;
             }
         } else {
-            var best = null;
-            var fallback = null;
+            var chosen = null;
+            var chosenHasTimer = false;
             var entries = usage.windowsList || [];
             for (var i = 0; i < entries.length; i++) {
                 var entry = entries[i];
                 if (!entry || entry.window_seconds > 7 * 86400) continue;
                 var hasTimer = entry.remaining_seconds !== null
                     && entry.reset_in && entry.reset_in !== "--" && entry.reset_in !== "Not started";
-                if (hasTimer && (!best || entry.window_seconds < best.window_seconds)) {
-                    best = entry;
-                }
-                if (!fallback || entry.window_seconds < fallback.window_seconds) {
-                    fallback = entry;
+                if (!chosen
+                    || entry.window_seconds < chosen.window_seconds
+                    || (entry.window_seconds === chosen.window_seconds && hasTimer && !chosenHasTimer)) {
+                    chosen = entry;
+                    chosenHasTimer = hasTimer;
                 }
             }
-            var chosen = best || fallback;
             if (chosen) {
                 tag = chosen.window_seconds <= 5 * 3600 ? "5 hour" : "weekly";
                 quotaLeft = chosen.left_percent;
