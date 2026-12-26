@@ -1,0 +1,266 @@
+import contextlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import time
+import unittest
+from unittest.mock import patch
+
+
+spec = importlib.util.spec_from_file_location(
+    "ai_usage_cli", Path(__file__).resolve().parents[1] / "contents/scripts/ai_usage_cli.py")
+cli = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cli)
+
+
+CODEX_OK = {
+    "status": "ok",
+    "has_data": True,
+    "has_session": True,
+    "session_left_percent": 80,
+    "session_used_percent": 20,
+    "session_reset_in": "2h 15m",
+    "weekly_left_percent": 65,
+    "weekly_used_percent": 35,
+    "left_percent": 65,
+    "used_percent": 35,
+    "reset_in": "4d 3h 10m",
+    "limit_reached": False,
+    "resets": [
+        {"id": "reset_session", "label": "5 hour", "kind": "session",
+         "countdown": "2h 15m", "date": "Sat, 26 Dec 15:30", "is_urgent": False},
+        {"id": "reset_weekly", "label": "weekly", "kind": "weekly",
+         "countdown": "4d 3h 10m", "date": "Wed, 30 Dec 16:25", "is_urgent": False},
+        {"id": "c1", "label": "Credit", "kind": "credit",
+         "countdown": "2d 4h 0m", "date": "Mon, 28 Dec 17:15", "is_urgent": False},
+        {"id": "c2", "label": "Credit", "kind": "credit",
+         "countdown": "9d 1h 0m", "date": "Mon, 04 Jan 14:15", "is_urgent": False},
+    ],
+}
+
+CLAUDE_OK = {
+    "status": "ok",
+    "has_data": True,
+    "left_percent": 30,
+    "used_percent": 70,
+    "limit_reached": False,
+    "windows": [
+        {"id": "session", "label": "5 hour", "left_percent": 90,
+         "reset_in": "3h 40m", "limit_reached": False},
+        {"id": "weekly", "label": "weekly", "left_percent": 30,
+         "reset_in": "5d 1h 0m", "limit_reached": False},
+    ],
+}
+
+AGY_OFFLINE = {
+    "status": "offline",
+    "has_data": False,
+    "error_message": "Network unreachable or timed out.",
+}
+
+
+class AiUsageCliTests(unittest.TestCase):
+    def test_defaults_and_args(self):
+        args = cli.parse_args([])
+        self.assertEqual(args.refresh, 5.0)
+        self.assertFalse(args.once)
+        self.assertIsNone(args.provider)
+        self.assertFalse(args.json)
+
+        args2 = cli.parse_args(["--refresh", "15", "--once", "--provider", "claude", "--json"])
+        self.assertEqual(args2.refresh, 15.0)
+        self.assertTrue(args2.once)
+        self.assertEqual(args2.provider, "claude")
+        self.assertTrue(args2.json)
+
+    def test_invalid_refresh_rejected(self):
+        for bad in ("0", "-5", "nan", "abc"):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                cli.parse_args(["--refresh", bad])
+
+    def test_fetch_provider_never_reads_cache(self):
+        seen_cached = []
+
+        def fake_fetch(cached):
+            seen_cached.append(cached)
+            raise OSError("offline")
+
+        spec_entry = ("codex", "Codex", type("M", (), {"fetch_result": staticmethod(fake_fetch)}), "exp", "den")
+        key, result = cli.fetch_provider(spec_entry)
+        self.assertEqual(key, "codex")
+        self.assertEqual(seen_cached, [None])
+        self.assertEqual(result["status"], "offline")
+        self.assertFalse(result["has_data"])
+        self.assertFalse(result["cached"])
+
+    def test_fixed_layout_keeps_two_rows_per_provider_and_resets_and_status(self):
+        loading_entries = [
+            ("codex", "Codex", None),
+            ("claude", "Claude", None),
+            ("agy", "Antigravity", None),
+        ]
+        done_entries = [
+            ("codex", "Codex", CODEX_OK),
+            ("claude", "Claude", CLAUDE_OK),
+            ("agy", "Antigravity", AGY_OFFLINE),
+        ]
+        loading_table = cli.format_table(loading_entries, use_color=False, footer="Updated --:--:--", spinner="⠋")
+        done_table = cli.format_table(done_entries, use_color=False, footer="Updated 12:00:00", reset_rows=3)
+
+        # Loading frame reserves 2 rows per provider (6 table rows) without a Status line.
+        self.assertIn("⠋ Fetching", loading_table)
+        self.assertNotIn("Status:", loading_table)
+
+        # Done frame shows normalized "5 hour" / "weekly", 40-char bar (no % column),
+        # Codex Resets with Credit (+1), short "Offline" tag, and no Status line.
+        self.assertIn("Quota Left", done_table.splitlines()[0])
+        self.assertNotIn("%", done_table)
+        self.assertIn("█" * 32 + "░" * 8, done_table)  # 80% of 40-char bar
+        self.assertIn("5 hour", done_table)
+        self.assertIn("weekly", done_table)
+        self.assertIn("Offline", done_table)
+        self.assertIn("Codex Resets", done_table)
+        self.assertIn("Credit (+1)", done_table)
+        self.assertNotIn("Status:", done_table)
+
+        # Table header and column positions are identical between loading and finished states.
+        self.assertEqual(loading_table.splitlines()[0], done_table.splitlines()[0])
+        self.assertEqual(loading_table.splitlines()[1], done_table.splitlines()[1])
+        # Provider rows stay at the exact same line indices (2..7).
+        for idx, name in ((2, "Codex"), (4, "Claude"), (6, "Antigravity")):
+            self.assertTrue(loading_table.splitlines()[idx].startswith(name))
+            self.assertTrue(done_table.splitlines()[idx].startswith(name))
+
+    def test_codex_resets_hidden_when_only_standard_windows(self):
+        codex_no_credits = dict(CODEX_OK, resets=[
+            {"id": "reset_session", "label": "5 hour", "kind": "session",
+             "countdown": "2h 15m", "date": "Sat, 26 Dec 15:30", "is_urgent": False},
+            {"id": "reset_weekly", "label": "weekly", "kind": "weekly",
+             "countdown": "4d 3h 10m", "date": "Wed, 30 Dec 16:25", "is_urgent": False},
+        ])
+        table = cli.format_table([("codex", "Codex", codex_no_credits)], use_color=False, footer="Updated 12:00:00")
+        self.assertNotIn("Codex Resets", table)
+        self.assertFalse(cli.has_extra_resets(codex_no_credits))
+        self.assertTrue(cli.has_extra_resets(CODEX_OK))
+
+    def test_fetch_all_progress_reports_partial_mixed_results_until_all_done(self):
+        def fake_fetch_provider(spec):
+            key = spec[0]
+            if key == "codex":
+                return key, CODEX_OK
+            if key == "claude":
+                time.sleep(0.05)
+                return key, AGY_OFFLINE
+            time.sleep(0.10)
+            return key, CLAUDE_OK
+
+        frames = []
+        with patch.object(cli, "fetch_provider", side_effect=fake_fetch_provider):
+            final = cli.fetch_all(on_progress=lambda snap, idx: frames.append((snap, idx)), tick_interval=0.02)
+
+        self.assertEqual(len(final), 3)
+        self.assertGreaterEqual(len(frames), 2)
+        self.assertTrue(all(data is None for _k, _l, data in frames[0][0]))
+        self.assertTrue(any(
+            any(d is not None for _k, _l, d in snap) and any(d is None for _k, _l, d in snap)
+            for snap, _idx in frames
+        ))
+        self.assertEqual(final[0][2]["status"], "ok")
+        self.assertEqual(final[1][2]["status"], "offline")
+        self.assertEqual(final[2][2]["status"], "ok")
+
+    def test_main_once_json(self):
+        entries = [("codex", "Codex", CODEX_OK)]
+        buf = io.StringIO()
+        with patch.object(cli, "fetch_all", return_value=entries), contextlib.redirect_stdout(buf):
+            rc = cli.main(["--once", "--json", "--provider", "codex"])
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue())
+        self.assertEqual(parsed["codex"]["weekly_left_percent"], 65)
+
+    def test_main_once_all_failed_returns_nonzero(self):
+        entries = [("agy", "Antigravity", AGY_OFFLINE)]
+        buf = io.StringIO()
+        with patch.object(cli, "fetch_all", return_value=entries), contextlib.redirect_stdout(buf):
+            rc = cli.main(["--once", "--provider", "agy", "--no-color"])
+        self.assertEqual(rc, 1)
+
+    def test_main_watch_loop_refreshes_and_quits(self):
+        entries = [("codex", "Codex", CODEX_OK)]
+        buf = io.StringIO()
+        with (patch.object(cli, "fetch_all", return_value=entries) as mock_fetch,
+              patch.object(cli, "wait_for_next", side_effect=["refresh", "quit"]) as mock_wait,
+              contextlib.redirect_stdout(buf)):
+            rc = cli.main(["--refresh", "2", "--no-color"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(mock_fetch.call_count, 2)
+        self.assertEqual(mock_wait.call_count, 2)
+        self.assertEqual(mock_wait.call_args.args[0], 120.0)
+
+    def test_next_refresh_step_cycles_round_robin(self):
+        self.assertEqual(cli.next_refresh_step(1), 2.0)
+        self.assertEqual(cli.next_refresh_step(2), 5.0)
+        self.assertEqual(cli.next_refresh_step(5), 10.0)
+        self.assertEqual(cli.next_refresh_step(10), 20.0)
+        self.assertEqual(cli.next_refresh_step(20), 30.0)
+        self.assertEqual(cli.next_refresh_step(30), 1.0)
+        self.assertEqual(cli.next_refresh_step(7), 10.0)
+        self.assertEqual(cli.next_refresh_step(60), 1.0)
+
+    def test_controls_line_selecting_and_fading_states(self):
+        selecting = cli.format_controls_line("12:00:00", False, 10, use_color=True, auto_state="selecting")
+        self.assertIn(f"{cli.AUTO_HOLD_COLOR}10m{cli.RESET}", selecting)
+        self.assertIn("[a] auto", selecting)
+
+        fading = cli.format_controls_line("12:00:00", False, 10, use_color=True, auto_state="fading", auto_frame=0)
+        self.assertIn(f"{cli.AUTO_FADE_COLORS[0]}10m{cli.RESET}", fading)
+
+        # No extra characters added between normal, selecting, and fading states.
+        normal_plain = cli.format_controls_line("12:00:00", False, 10, use_color=False, auto_state=None)
+        selecting_plain = cli.format_controls_line("12:00:00", False, 10, use_color=False, auto_state="selecting")
+        fading_plain = cli.format_controls_line("12:00:00", False, 10, use_color=False, auto_state="fading", auto_frame=0)
+        self.assertEqual(normal_plain, selecting_plain)
+        self.assertEqual(normal_plain, fading_plain)
+
+    def test_wait_for_next_a_holds_then_fades_and_commits(self):
+        state = {"refresh": 5.0}
+        events = []
+        # Press 'a' twice (5 -> 10 -> 20), wait through hold + fade until committed, then quit.
+        pressed = [b"a", b"a"]
+
+        def fake_read(_fd, timeout):
+            if pressed:
+                return pressed.pop(0)
+            if state["refresh"] == 20.0:
+                return b"q"
+            time.sleep(timeout)
+            return b""
+
+        with (patch.object(cli.sys.stdin, "isatty", return_value=True),
+              patch.object(cli.sys.stdin, "fileno", return_value=0),
+              patch.object(cli.termios, "tcgetattr", return_value=[]),
+              patch.object(cli.termios, "tcsetattr"),
+              patch.object(cli.tty, "setcbreak"),
+              patch.object(cli, "_read_key_nonblocking", side_effect=fake_read)):
+            action = cli.wait_for_next(
+                300.0,
+                state=state,
+                on_redraw=lambda mins, st, fr: events.append((mins, st, fr)),
+                hold_delay=0.04,
+                fade_duration=0.08,
+            )
+
+        self.assertEqual(action, "quit")
+        self.assertEqual(state["refresh"], 20.0)
+        self.assertEqual(events[0], (10.0, "selecting", 0))
+        self.assertEqual(events[1], (20.0, "selecting", 0))
+        fading_frames = [e for e in events if e[1] == "fading"]
+        self.assertGreaterEqual(len(fading_frames), 1)
+        self.assertTrue(all(e[0] == 20.0 for e in fading_frames))
+        # Ends back in normal state after commit.
+        self.assertEqual(events[-1], (20.0, None, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
