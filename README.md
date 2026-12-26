@@ -59,6 +59,19 @@ This installs the widget into `~/.local/share/plasma/plasmoids/org.kde.plasma.co
 
 ## How to Use
 
+### Terminal CLI (`ai-usage`)
+`./install.sh` also installs the `ai-usage` command to `~/.local/bin/ai-usage`. It always fetches live data in parallel (never reading cached fallback on failure) and auto-refreshes while open:
+
+```bash
+ai-usage                   # live watch, auto-refresh every 5 minutes ([a] cycle 1/2/5/10/20/30m, [r] refresh, [q] quit)
+ai-usage --refresh 15      # live watch, auto-refresh every 15 minutes
+ai-usage --once            # fetch once and exit
+ai-usage --once --json     # print combined JSON and exit
+ai-usage --provider claude # query only one provider (codex, claude, or agy)
+```
+
+Exiting the terminal command stops all refreshing immediately (no background daemon).
+
 ### Quick Preview
 To test the widget right away in a floating test window:
 ```bash

@@ -10,8 +10,11 @@ echo "Installing/Updating Codex & Claude Usage Widget"
 echo "=========================================="
 echo "Source: ${SCRIPT_DIR}"
 
-# 1. Ensure fetcher scripts are executable
-chmod +x "${SCRIPT_DIR}/contents/scripts/fetch_usage.py" "${SCRIPT_DIR}/contents/scripts/fetch_claude_usage.py"
+# 1. Ensure fetcher and CLI scripts are executable
+chmod +x "${SCRIPT_DIR}/contents/scripts/fetch_usage.py" \
+         "${SCRIPT_DIR}/contents/scripts/fetch_claude_usage.py" \
+         "${SCRIPT_DIR}/contents/scripts/fetch_agy_usage.py" \
+         "${SCRIPT_DIR}/contents/scripts/ai_usage_cli.py"
 
 # 2. Register/Update with kpackagetool5 or fallback copy
 if command -v kpackagetool5 >/dev/null 2>&1; then
@@ -36,7 +39,15 @@ fi
 # Clean non-runtime dev files from installed directory and ensure script executable
 rm -rf "${TARGET_DIR}/tests" "${TARGET_DIR}/.git" "${TARGET_DIR}/AGENTS.md" \
        "${TARGET_DIR}/install.sh" "${TARGET_DIR}/uninstall.sh" 2>/dev/null || true
-chmod +x "${TARGET_DIR}/contents/scripts/fetch_usage.py" "${TARGET_DIR}/contents/scripts/fetch_claude_usage.py" 2>/dev/null || true
+chmod +x "${TARGET_DIR}/contents/scripts/fetch_usage.py" \
+         "${TARGET_DIR}/contents/scripts/fetch_claude_usage.py" \
+         "${TARGET_DIR}/contents/scripts/fetch_agy_usage.py" \
+         "${TARGET_DIR}/contents/scripts/ai_usage_cli.py" 2>/dev/null || true
+
+# Install CLI symlink
+mkdir -p "${HOME}/.local/bin"
+ln -sf "${TARGET_DIR}/contents/scripts/ai_usage_cli.py" "${HOME}/.local/bin/ai-usage"
+echo "✓ Installed CLI command: ${HOME}/.local/bin/ai-usage"
 
 # 3. Clear QML bytecode cache and reload plasmashell if active
 rm -rf "${HOME}/.cache/plasmashell/qmlcache" 2>/dev/null || true
@@ -58,4 +69,8 @@ echo ""
 echo "2. Add to your KDE Panel or Desktop:"
 echo "   - Right-click panel or desktop -> 'Add Widgets...'"
 echo "   - Search for 'Codex & Claude Usage' and drag it onto your panel or desktop."
+echo ""
+echo "3. View usage in your terminal:"
+echo "   ai-usage              # live watch (auto-refresh every 5 min)"
+echo "   ai-usage --once       # fetch once and exit"
 echo "=========================================="

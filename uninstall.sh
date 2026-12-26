@@ -13,6 +13,7 @@ if command -v kpackagetool5 >/dev/null 2>&1; then
 fi
 
 rm -rf "${TARGET_DIR}"
+rm -f "${HOME}/.local/bin/ai-usage"
 rm -rf "${HOME}/.cache/plasmashell/qmlcache" 2>/dev/null || true
 
 if systemctl --user is-active plasma-plasmashell.service >/dev/null 2>&1; then
