@@ -65,14 +65,15 @@ def short_status_tag(status):
     return "Error"
 
 
-def render_bar(left_percent, color_code, use_color):
-    filled = max(0, min(COL_BAR, int(round(left_percent / 100.0 * COL_BAR))))
+def render_bar(percent, color_code, use_color):
+    pct = 0.0 if percent is None else percent
+    filled = max(0, min(COL_BAR, int(round(pct / 100.0 * COL_BAR))))
     empty = COL_BAR - filled
     return paint("█" * filled, color_code, use_color) + paint("░" * empty, DIM, use_color)
 
 
 def placeholder_row(provider, window_label):
-    return (provider, window_label, None, None, "—", "placeholder", False)
+    return (provider, window_label, None, None, None, "—", "placeholder", False)
 
 
 def pad_rows(rows, min_rows):
@@ -86,27 +87,30 @@ def extract_rows(key, label, data, spinner=None, min_rows=RESERVED_ROWS):
     min_rows = max(RESERVED_ROWS, min_rows)
     if data is None:
         frame = spinner if spinner is not None else SPINNER_FRAMES[0]
-        rows = [(label, DEFAULT_WINDOW_LABELS[0], None, f"{frame} Fetching", "—", "loading", False)]
+        rows = [(label, DEFAULT_WINDOW_LABELS[0], None, None, f"{frame} Fetching", "—", "loading", False)]
         return pad_rows(rows, min_rows)
 
     status = data.get("status", "error")
     if status != "ok" or data.get("has_data") is not True:
-        rows = [(label, DEFAULT_WINDOW_LABELS[0], None, short_status_tag(status), "—", status, False)]
+        rows = [(label, DEFAULT_WINDOW_LABELS[0], None, None, short_status_tag(status), "—", status, False)]
         return pad_rows(rows, min_rows)
 
     rows = []
     for idx, win in enumerate(data.get("windows", [])):
+        time_left = win.get("time_left_percent")
+        time_pct = float(time_left) if isinstance(time_left, (int, float)) and not isinstance(time_left, bool) else 0.0
         rows.append((
             label if idx == 0 else "",
             win.get("tag") or win.get("label") or "—",
             int(round(win["left_percent"])),
+            time_pct,
             None,
             win.get("reset_in", "--"),
             status,
             bool(win.get("limit_reached")),
         ))
     if not rows:
-        rows = [(label, DEFAULT_WINDOW_LABELS[0], None, "No data", "—", "error", False)]
+        rows = [(label, DEFAULT_WINDOW_LABELS[0], None, None, "No data", "—", "error", False)]
     return pad_rows(rows, min_rows)
 
 
@@ -224,8 +228,9 @@ def format_table(entries, use_color=True, footer=None, footer_styled=False, spin
     row_counts = row_counts or {}
 
     header = (f"{'Provider':<{COL_PROVIDER}}  {'Window':<{COL_WINDOW}}  "
-              f"{'Quota Left':<{COL_BAR}}  Reset In")
+              f"{'Quota / Time Left':<{COL_BAR}}  {'Reset In':>{COL_RESET}}")
     divider = "─" * TABLE_WIDTH
+    bar_indent = " " * (COL_PROVIDER + 2 + COL_WINDOW + 2)
 
     lines = [
         paint(header, BOLD, use_color),
@@ -233,26 +238,34 @@ def format_table(entries, use_color=True, footer=None, footer_styled=False, spin
     ]
     for group_idx, (key, label, data) in enumerate(entries):
         if group_idx > 0:
-            lines.append("")
+            lines.append(paint(divider, DIM, use_color))
         group_rows = extract_rows(key, label, data, spinner=spinner,
                                   min_rows=row_counts.get(key, RESERVED_ROWS))
-        for provider, window, left_pct, bar_tag, reset_text, status, reached in group_rows:
+        for row_idx, (provider, window, left_pct, time_left_pct, bar_tag, reset_text, status, reached) in enumerate(group_rows):
+            if row_idx > 0:
+                lines.append("")
             color = color_for(status, left_pct, reached)
             p_col = f"{fit(provider, COL_PROVIDER):<{COL_PROVIDER}}"
             w_col = f"{fit(window, COL_WINDOW):<{COL_WINDOW}}"
-            r_col = f"{fit(reset_text, COL_RESET):<{COL_RESET}}"
+            r_col = f"{fit(reset_text, COL_RESET):>{COL_RESET}}"
             if left_pct is None:
                 if bar_tag is not None:
                     bar_col = paint(f"{fit(bar_tag, COL_BAR):<{COL_BAR}}", color, use_color)
+                    lines.append(f"{p_col}  {w_col}  {bar_col}  {r_col}")
+                    lines.append("")
                 else:
                     bar_col = paint("░" * COL_BAR, DIM, use_color)
-                if status == "placeholder":
-                    w_col = paint(w_col, DIM, use_color)
-                    r_col = paint(r_col, DIM, use_color)
-                lines.append(f"{p_col}  {w_col}  {bar_col}  {r_col}")
+                    if status == "placeholder":
+                        w_col = paint(w_col, DIM, use_color)
+                        r_col = paint(r_col, DIM, use_color)
+                    lines.append(f"{p_col}  {w_col}  {bar_col}  {r_col}")
+                    lines.append(f"{bar_indent}{bar_col}")
             else:
-                bar_str = render_bar(left_pct, color, use_color)
-                lines.append(f"{p_col}  {w_col}  {bar_str}  {r_col}")
+                quota_bar = render_bar(left_pct, color, use_color)
+                time_bar = render_bar(time_left_pct, CYAN, use_color)
+                r_col = paint(r_col, CYAN, use_color)
+                lines.append(f"{p_col}  {w_col}  {quota_bar}  {r_col}")
+                lines.append(f"{bar_indent}{time_bar}")
 
     codex_entry = next((data for key, _lbl, data in entries if key == "codex"), None)
     if has_extra_resets(codex_entry) or (codex_entry is None and show_resets):

@@ -18,9 +18,9 @@ CODEX_OK = {
     "limit_reached": False,
     "windows": [
         {"id": "session", "label": "5 hour", "tag": "5 hour", "left_percent": 80,
-         "reset_in": "2h 15m", "limit_reached": False},
+         "time_left_percent": 45.0, "reset_in": "2h 15m", "limit_reached": False},
         {"id": "weekly", "label": "weekly", "tag": "weekly", "left_percent": 65,
-         "reset_in": "4d 3h 10m", "limit_reached": False},
+         "time_left_percent": 60.0, "reset_in": "4d 3h 10m", "limit_reached": False},
     ],
     "resets": [
         {"id": "reset_session", "label": "5 hour", "kind": "session",
@@ -42,9 +42,9 @@ CLAUDE_OK = {
     "limit_reached": False,
     "windows": [
         {"id": "session", "label": "5 hour", "tag": "5 hour", "left_percent": 90,
-         "reset_in": "3h 40m", "limit_reached": False},
+         "time_left_percent": 75.0, "reset_in": "3h 40m", "limit_reached": False},
         {"id": "weekly", "label": "weekly", "tag": "weekly", "left_percent": 30,
-         "reset_in": "5d 1h 0m", "limit_reached": False},
+         "time_left_percent": 72.5, "reset_in": "5d 1h 0m", "limit_reached": False},
     ],
 }
 
@@ -108,11 +108,14 @@ class AiUsageCliTests(unittest.TestCase):
         self.assertIn("⠋ Fetching", loading_table)
         self.assertNotIn("Status:", loading_table)
 
-        # Done frame shows normalized "5 hour" / "weekly", 40-char bar (no % column),
+        # Done frame shows normalized "5 hour" / "weekly", matching 40-char quota + time bars,
         # Codex Resets with Credit (+1), short "Offline" tag, and no Status line.
-        self.assertIn("Quota Left", done_table.splitlines()[0])
+        self.assertIn("Quota / Time Left", done_table.splitlines()[0])
         self.assertNotIn("%", done_table)
-        self.assertIn("█" * 32 + "░" * 8, done_table)  # 80% of 40-char bar
+        self.assertIn("█" * 32 + "░" * 8, done_table)   # 80% quota left (Codex 5h)
+        self.assertIn("█" * 18 + "░" * 22, done_table)  # 45% time left (Codex 5h)
+        self.assertIn("█" * 12 + "░" * 28, done_table)  # 30% quota left (Claude weekly)
+        self.assertIn("█" * 29 + "░" * 11, done_table)  # 72.5% time left (Claude weekly)
         self.assertIn("5 hour", done_table)
         self.assertIn("weekly", done_table)
         self.assertIn("Offline", done_table)
@@ -121,14 +124,19 @@ class AiUsageCliTests(unittest.TestCase):
         self.assertNotIn("Status:", done_table)
 
         # Table header and column positions are identical between loading and finished states.
-        self.assertEqual(loading_table.splitlines()[0], done_table.splitlines()[0])
-        self.assertEqual(loading_table.splitlines()[1], done_table.splitlines()[1])
-        # Provider rows stay at the exact same line indices with a blank line between providers.
-        for idx, name in ((2, "Codex"), (5, "Claude"), (8, "Antigravity")):
-            self.assertTrue(loading_table.splitlines()[idx].startswith(name))
-            self.assertTrue(done_table.splitlines()[idx].startswith(name))
-        self.assertEqual(done_table.splitlines()[4], "")
-        self.assertEqual(done_table.splitlines()[7], "")
+        loading_lines = loading_table.splitlines()
+        done_lines = done_table.splitlines()
+        self.assertEqual(loading_lines[0], done_lines[0])
+        self.assertEqual(loading_lines[1], done_lines[1])
+        # Provider rows stay at the exact same line indices (2 lines/window + 1 gap + divider).
+        for idx, name in ((2, "Codex"), (8, "Claude"), (14, "Antigravity")):
+            self.assertTrue(loading_lines[idx].startswith(name))
+            self.assertTrue(done_lines[idx].startswith(name))
+        # Blank gap between 5 hour and weekly; dim divider between providers.
+        for gap_idx in (4, 10, 16):
+            self.assertEqual(done_lines[gap_idx], "")
+        for div_idx in (7, 13):
+            self.assertEqual(done_lines[div_idx], done_lines[1])
 
     def test_format_table_renders_real_codex_backend_snapshot(self):
         raw_usage = {
@@ -156,6 +164,21 @@ class AiUsageCliTests(unittest.TestCase):
         self.assertIn("weekly", table)
         self.assertIn("Codex Resets", table)
         self.assertIn("Credit", table)
+
+    def test_paired_bars_render_quota_and_time_in_plain_and_color(self):
+        fmt = load_script("ai_usage_format")
+        self.assertEqual(fmt.render_bar(80, fmt.GREEN, False), "█" * 32 + "░" * 8)
+        self.assertEqual(fmt.render_bar(45, fmt.CYAN, False), "█" * 18 + "░" * 22)
+        self.assertEqual(fmt.render_bar(0, fmt.RED, False), "░" * 40)
+        self.assertEqual(fmt.render_bar(None, fmt.CYAN, False), "░" * 40)
+
+        # Color mode: quota line uses status color, time line and Reset In use cyan.
+        colored_table = cli.format_table([("codex", "Codex", CODEX_OK)], use_color=True)
+        lines = colored_table.splitlines()
+        self.assertIn(f"{fmt.GREEN}{'█' * 32}{fmt.RESET}", lines[2])
+        self.assertIn(f"{fmt.CYAN}{'2h 15m':>{fmt.COL_RESET}}{fmt.RESET}", lines[2])
+        self.assertIn(f"{fmt.CYAN}{'█' * 18}{fmt.RESET}{fmt.DIM}{'░' * 22}{fmt.RESET}", lines[3])
+        self.assertEqual(lines[4], "")  # blank gap between 5 hour and weekly
 
     def test_cli_renders_canonical_window_tag_for_argon(self):
         agy = {
