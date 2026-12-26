@@ -315,5 +315,24 @@ class AiUsageCliTests(unittest.TestCase):
         ])
 
 
+    def test_update_layout_state_tracks_high_water_marks_and_resets_toggle(self):
+        row_counts = {}
+        claude_3 = dict(CLAUDE_OK, windows=CLAUDE_OK["windows"] + [
+            {"id": "weekly_opus", "label": "weekly Opus", "tag": "weekly Opus", "left_percent": 50,
+             "time_left_percent": 50.0, "reset_in": "3d", "limit_reached": False},
+        ])
+        reset_rows, show_resets = cli.update_layout_state(
+            [("codex", "Codex", CODEX_OK), ("claude", "Claude", claude_3)], row_counts, 2, False)
+        self.assertEqual(row_counts, {"codex": 2, "claude": 3})
+        self.assertEqual((reset_rows, show_resets), (3, True))
+
+        codex_no_credits = dict(CODEX_OK, resets=CODEX_OK["resets"][:2])
+        reset_rows, show_resets = cli.update_layout_state(
+            [("codex", "Codex", codex_no_credits), ("claude", "Claude", CLAUDE_OK)],
+            row_counts, reset_rows, show_resets)
+        self.assertEqual(row_counts["claude"], 3)
+        self.assertEqual((reset_rows, show_resets), (3, False))
+
+
 if __name__ == "__main__":
     unittest.main()

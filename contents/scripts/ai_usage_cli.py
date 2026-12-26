@@ -65,33 +65,12 @@ def parse_args(argv=None):
         prog="ai-usage",
         description="Show live AI agent quota usage for Codex, Claude, and Antigravity.",
     )
-    parser.add_argument(
-        "--refresh",
-        type=positive_minutes,
-        default=DEFAULT_REFRESH_MINUTES,
-        metavar="MINUTES",
-        help="Auto-refresh interval in minutes while open (default: 5).",
-    )
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Fetch once, print output, and exit immediately.",
-    )
-    parser.add_argument(
-        "--provider",
-        choices=[spec.key for spec, _module in PROVIDERS],
-        help="Query only one provider.",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        help="Output raw JSON instead of a formatted table.",
-    )
-    parser.add_argument(
-        "--no-color",
-        action="store_true",
-        help="Disable ANSI color output.",
-    )
+    parser.add_argument("--refresh", type=positive_minutes, default=DEFAULT_REFRESH_MINUTES,
+                        metavar="MINUTES", help="Auto-refresh interval in minutes while open (default: 5).")
+    parser.add_argument("--once", action="store_true", help="Fetch once, print output, and exit immediately.")
+    parser.add_argument("--provider", choices=[spec.key for spec, _m in PROVIDERS], help="Query only one provider.")
+    parser.add_argument("--json", action="store_true", help="Output raw JSON instead of a formatted table.")
+    parser.add_argument("--no-color", action="store_true", help="Disable ANSI color output.")
     return parser.parse_args(argv)
 
 
@@ -114,8 +93,7 @@ def fetch_all(provider_filter=None, on_progress=None, tick_interval=SPINNER_INTE
             frame += 1
         while pending:
             done, pending = concurrent.futures.wait(
-                pending,
-                timeout=tick_interval if on_progress else None,
+                pending, timeout=tick_interval if on_progress else None,
                 return_when=concurrent.futures.FIRST_COMPLETED,
             )
             for fut in done:
@@ -203,84 +181,83 @@ def render_frame(text, full_screen, prev_lines):
     return text.count("\n") + 1
 
 
-def main(argv=None):
-    args = parse_args(argv)
-    is_tty = sys.stdout.isatty()
-    use_color = (not args.no_color and not args.json
-                 and is_tty and "NO_COLOR" not in os.environ)
-    animate = is_tty and not args.json
-    full_screen = animate and not args.once
-    state = {"refresh": args.refresh}
-    row_counts = {}
-    reset_rows = RESERVED_RESET_ROWS
-    show_resets = False
-    last_updated = "--:--:--"
+def update_layout_state(entries, row_counts, reset_rows, show_resets):
+    """Remember expanded row counts so subsequent refreshes never shrink/jump."""
+    for key, label, data in entries:
+        actual = len(extract_rows(key, label, data, min_rows=RESERVED_ROWS))
+        row_counts[key] = max(row_counts.get(key, RESERVED_ROWS), actual)
+    codex_entry = next((d for k, _l, d in entries if k == "codex"), None)
+    if has_extra_resets(codex_entry):
+        show_resets = True
+        reset_rows = max(reset_rows, len(extract_codex_resets(codex_entry, min_rows=RESERVED_RESET_ROWS)))
+    elif codex_entry is not None:
+        show_resets = False
+    return reset_rows, show_resets
 
+
+class _WatchView:
+    def __init__(self, args, is_tty):
+        self.args = args
+        self.is_tty = is_tty
+        self.use_color = (not args.no_color and not args.json
+                          and is_tty and "NO_COLOR" not in os.environ)
+        self.animate = is_tty and not args.json
+        self.full_screen = self.animate and not args.once
+        self.state = {"refresh": args.refresh}
+        self.row_counts = {}
+        self.reset_rows = RESERVED_RESET_ROWS
+        self.show_resets = False
+        self.last_updated = "--:--:--"
+        self.prev_lines = 0
+        self.term_width = None
+
+    def begin_cycle(self):
+        self.prev_lines = 0
+        self.term_width = shutil.get_terminal_size((80, 24)).columns - 1 if self.is_tty else None
+
+    def render(self, entries, minutes=None, auto_state=None, spinner=None):
+        mins = self.state["refresh"] if minutes is None else minutes
+        footer = format_controls_line(
+            self.last_updated, self.args.once, mins, use_color=self.use_color,
+            auto_state=auto_state, max_width=self.term_width,
+        )
+        return format_table(
+            entries, use_color=self.use_color, footer=footer, footer_styled=True,
+            spinner=spinner, row_counts=self.row_counts, reset_rows=self.reset_rows,
+            show_resets=self.show_resets, max_width=self.term_width,
+        )
+
+    def draw(self, entries, minutes=None, auto_state=None, spinner=None):
+        table = self.render(entries, minutes=minutes, auto_state=auto_state, spinner=spinner)
+        if self.animate:
+            self.prev_lines = render_frame(table, self.full_screen, self.prev_lines)
+        else:
+            print(table, flush=True)
+
+    def on_progress(self, snapshot, frame):
+        self.draw(snapshot, spinner=SPINNER_FRAMES[frame % len(SPINNER_FRAMES)])
+
+
+def main(argv=None):
+    view = _WatchView(parse_args(argv), sys.stdout.isatty())
     try:
         while True:
-            prev_lines = 0
-            term_width = shutil.get_terminal_size((80, 24)).columns - 1 if is_tty else None
+            view.begin_cycle()
+            entries = fetch_all(view.args.provider, on_progress=view.on_progress if view.animate else None)
+            view.reset_rows, view.show_resets = update_layout_state(
+                entries, view.row_counts, view.reset_rows, view.show_resets)
 
-            def controls_footer(ts, minutes=None, auto_state=None):
-                mins = state["refresh"] if minutes is None else minutes
-                return format_controls_line(
-                    ts, args.once, mins, use_color=use_color,
-                    auto_state=auto_state, max_width=term_width,
-                )
-
-            def render_table(target_entries, ts, minutes=None, auto_state=None, spinner=None):
-                return format_table(
-                    target_entries,
-                    use_color=use_color,
-                    footer=controls_footer(ts, minutes=minutes, auto_state=auto_state),
-                    footer_styled=True,
-                    spinner=spinner,
-                    row_counts=row_counts,
-                    reset_rows=reset_rows,
-                    show_resets=show_resets,
-                    max_width=term_width,
-                )
-
-            def on_progress(snapshot, frame):
-                nonlocal prev_lines
-                spinner = SPINNER_FRAMES[frame % len(SPINNER_FRAMES)]
-                prev_lines = render_frame(render_table(snapshot, last_updated, spinner=spinner),
-                                          full_screen, prev_lines)
-
-            entries = fetch_all(args.provider, on_progress=on_progress if animate else None)
-
-            # Remember expanded row counts so subsequent refreshes never shrink/jump.
-            for key, label, data in entries:
-                actual = len(extract_rows(key, label, data, min_rows=RESERVED_ROWS))
-                row_counts[key] = max(row_counts.get(key, RESERVED_ROWS), actual)
-            codex_entry = next((d for k, _l, d in entries if k == "codex"), None)
-            if has_extra_resets(codex_entry):
-                show_resets = True
-                reset_rows = max(reset_rows, len(extract_codex_resets(codex_entry, min_rows=RESERVED_RESET_ROWS)))
-            elif codex_entry is not None:
-                show_resets = False
-
-            if args.json:
+            if view.args.json:
                 print(json.dumps({key: data for key, _label, data in entries}, allow_nan=False), flush=True)
             else:
-                last_updated = datetime.now().strftime("%H:%M:%S")
-                table = render_table(entries, last_updated)
-                if animate:
-                    prev_lines = render_frame(table, full_screen, prev_lines)
-                else:
-                    print(table, flush=True)
+                view.last_updated = datetime.now().strftime("%H:%M:%S")
+                view.draw(entries)
 
-            if args.once:
+            if view.args.once:
                 return 1 if all(data.get("status") != "ok" for _k, _l, data in entries) else 0
 
-            def on_auto_redraw(mins, auto_state):
-                nonlocal prev_lines
-                if animate:
-                    prev_lines = render_frame(
-                        render_table(entries, last_updated, minutes=mins, auto_state=auto_state),
-                        full_screen, prev_lines)
-
-            if wait_for_next(state["refresh"] * 60.0, state=state, on_redraw=on_auto_redraw) == "quit":
+            redraw = (lambda mins, auto_state: view.draw(entries, minutes=mins, auto_state=auto_state)) if view.animate else None
+            if wait_for_next(view.state["refresh"] * 60.0, state=view.state, on_redraw=redraw) == "quit":
                 return 0
     except KeyboardInterrupt:
         return 0
