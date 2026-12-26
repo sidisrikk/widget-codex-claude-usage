@@ -1,5 +1,4 @@
 import http.client
-import importlib.util
 import json
 import ssl
 import urllib.error
@@ -10,11 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from _helpers import load_script
 
-spec = importlib.util.spec_from_file_location(
-    "usage_common", Path(__file__).resolve().parents[1] / "contents/scripts/usage_common.py")
-usage_common = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(usage_common)
+usage_common = load_script("usage_common")
 
 
 class UsageCommonHelpersTests(unittest.TestCase):

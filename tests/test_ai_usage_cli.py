@@ -1,17 +1,13 @@
 import contextlib
-import importlib.util
 import io
 import json
-from pathlib import Path
 import time
 import unittest
 from unittest.mock import patch
 
+from _helpers import load_script
 
-spec = importlib.util.spec_from_file_location(
-    "ai_usage_cli", Path(__file__).resolve().parents[1] / "contents/scripts/ai_usage_cli.py")
-cli = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cli)
+cli = load_script("ai_usage_cli")
 
 
 CODEX_OK = {
