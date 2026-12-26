@@ -52,20 +52,20 @@ Item {
             // An exhausted 7d window blocks use until it resets, whatever 5h has left: show the blocking 7d row.
             var weeklyBlocks = usage.hasSession && usage.weeklyLeftPercent <= 0;
             if (!weeklyBlocks && usage.hasSession && usage.sessionResetIn && usage.sessionResetIn !== "--") {
-                tag = "5h";
+                tag = "5 hour";
                 quotaLeft = usage.sessionLeftPercent;
                 reached = quotaLeft <= 0 || usage.limitReached;
                 timeLeftPct = usage.sessionTimeLeftPercent;
                 timeText = usage.sessionResetIn;
             } else if (usage.resetIn && usage.resetIn !== "--") {
-                tag = "7d";
+                tag = "weekly";
                 quotaLeft = usage.weeklyLeftPercent;
                 reached = quotaLeft <= 0 || usage.limitReached;
                 timeLeftPct = Math.max(0, Math.min(100, 100.0 - usage.cycleElapsedPercent));
                 timeText = usage.resetIn;
             } else {
                 var showSession = usage.hasSession && !weeklyBlocks;
-                tag = showSession ? "5h" : "7d";
+                tag = showSession ? "5 hour" : "weekly";
                 quotaLeft = showSession ? usage.sessionLeftPercent : usage.weeklyLeftPercent;
                 reached = quotaLeft <= 0 || usage.limitReached;
             }
@@ -87,7 +87,7 @@ Item {
             }
             var chosen = best || fallback;
             if (chosen) {
-                tag = chosen.window_seconds <= 5 * 3600 ? "5h" : "7d";
+                tag = chosen.window_seconds <= 5 * 3600 ? "5 hour" : "weekly";
                 quotaLeft = chosen.left_percent;
                 reached = chosen.limit_reached || quotaLeft <= 0;
                 if (chosen.remaining_seconds !== null && chosen.reset_in && chosen.reset_in !== "--") {

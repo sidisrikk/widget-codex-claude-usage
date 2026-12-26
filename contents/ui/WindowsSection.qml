@@ -12,8 +12,8 @@ ColumnLayout {
     property string namePrefix: "claude"
     // Placeholder rows keep the section's size stable until quota arrives.
     property var placeholderWindows: [
-        {id: "session", label: i18n("Session (5h)")},
-        {id: "weekly", label: i18n("7d")}
+        {id: "session", label: i18n("5 hour")},
+        {id: "weekly", label: i18n("weekly")}
     ]
 
     function formatQuotaLabel(label) {
@@ -25,14 +25,13 @@ ColumnLayout {
                     .trim();
     }
 
-    // Column tag: the window duration only, the same as Codex ("Gemini · 5h" → "5h", "7d Sonnet" → "7d").
+    // Column tag: normalized window duration ("5 hour" or "weekly").
     // The row tooltip shows the full label.
     function shortTag(label) {
-        var words = formatQuotaLabel(label).split(/\s+/);
-        for (var i = 0; i < words.length; i++) {
-            if (/^\d+[mhd]$/i.test(words[i])) return words[i];
-        }
-        return formatQuotaLabel(label);
+        var cleaned = formatQuotaLabel(label);
+        if (/\b5\s*h(our)?\b/i.test(cleaned)) return i18n("5 hour");
+        if (/\b(7d|weekly)\b/i.test(cleaned)) return i18n("weekly");
+        return cleaned;
     }
 
     Layout.fillWidth: true

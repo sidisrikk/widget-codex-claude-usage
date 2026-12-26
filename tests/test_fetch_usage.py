@@ -459,10 +459,10 @@ class FetchUsageTests(unittest.TestCase):
         self.assertEqual(result["left_percent"], 68)
         self.assertEqual(result["used_percent"], 32)
         labels = [r["label"] for r in result["resets"]]
-        self.assertIn("Session (5h)", labels)
-        self.assertIn("7d", labels)
-        self.assertEqual(result["resets"][0]["label"], "Session (5h)")
-        self.assertEqual(result["resets"][1]["label"], "7d")
+        self.assertIn("5 hour", labels)
+        self.assertIn("weekly", labels)
+        self.assertEqual(result["resets"][0]["label"], "5 hour")
+        self.assertEqual(result["resets"][1]["label"], "weekly")
         self.assertTrue(backend.valid_cached_snapshot(result))
 
     def test_cached_session_validation(self):

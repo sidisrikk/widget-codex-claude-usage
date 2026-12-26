@@ -8,7 +8,7 @@ Item {
     id: tooltipRoot
 
     readonly property real nameWidth: PlasmaCore.Units.gridUnit * 5.2
-    readonly property real tagWidth: PlasmaCore.Units.gridUnit * 1.4
+    readonly property real tagWidth: PlasmaCore.Units.gridUnit * 3.2
     readonly property real barWidth: PlasmaCore.Units.gridUnit * 6.4
     readonly property real timeWidth: PlasmaCore.Units.gridUnit * 3.8
     readonly property real colGap: PlasmaCore.Units.smallSpacing * 2

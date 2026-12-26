@@ -15,7 +15,7 @@ ColumnLayout {
     readonly property var compactResets: {
         if (!codex.hasData) {
             return [
-                {label: i18n("7d Reset"), countdown: "—", kind: "placeholder"},
+                {label: i18n("weekly Reset"), countdown: "—", kind: "placeholder"},
                 {label: i18n("No reset data yet"), countdown: "—", kind: "placeholder"}
             ];
         }

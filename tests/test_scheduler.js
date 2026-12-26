@@ -346,7 +346,7 @@ test('stale and unavailable notices, cooldown button, compact quota guards, and 
     assert.equal(widths.length, 2); // Quota half, then time half.
     for (const [state, expectedLabels, expectedWidths] of [
         [noData, ['', '—'], [0, 0]],
-        [h, ['7d · 28% quota left\nResets: Friday', '4d'], [28, 57.5]]
+        [h, ['weekly · 28% quota left\nResets: Friday', '4d'], [28, 57.5]]
     ]) {
         assert.deepEqual(windowCardBindings(state, fullQml, cycleCard), expectedLabels);
         state.context.track = { width: 100 };
@@ -410,7 +410,7 @@ test('Codex dual-window snapshot validates, hydrates session metrics, and drives
     assert.equal(h.root.leftPercent, 60);
 
     const sessionCard = fullQml.indexOf('UsageWindowCard {');
-    assert.deepEqual(windowCardBindings(h, fullQml, sessionCard), ['Session (5h) · 95% quota left\nResets: Thu 14:00', '4h 30m']);
+    assert.deepEqual(windowCardBindings(h, fullQml, sessionCard), ['5 hour · 95% quota left\nResets: Thu 14:00', '4h 30m']);
 });
 
 test('Codex compact resets filter keeps only soonest credit and exposes extra credits in tooltip', () => {
@@ -495,24 +495,23 @@ test('Claude pairs gate placeholders, reset labels and per-window colors', () =>
     const live = claudeHarness(); live.startup(); live.deliver(claudeSnapshot());
     const modelExpression = windowsQml.match(/model: (windowsSection\.controller\.hasData .+)/)[1];
     const windowCard = windowsQml.indexOf('delegate: UsageWindowCard');
-    const placeholders = [{ id: 'session', label: 'Session (5h)' }, { id: 'weekly', label: '7d' }];
+    const placeholders = [{ id: 'session', label: '5 hour' }, { id: 'weekly', label: 'weekly' }];
+    const i18nFn = (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text);
     const formatQuotaExpr = block(windowsQml.indexOf('function formatQuotaLabel(label) {'), windowsQml);
-    const formatQuota = vm.runInContext(`(function(label) { ${formatQuotaExpr} })`, vm.createContext({
-        i18n: (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text)
-    }));
+    const formatQuota = vm.runInContext(`(function(label) { ${formatQuotaExpr} })`, vm.createContext({ i18n: i18nFn }));
     const shortTagExpr = block(windowsQml.indexOf('function shortTag(label) {'), windowsQml);
-    const shortTag = vm.runInContext(`(function(label) { ${shortTagExpr} })`, vm.createContext({ formatQuotaLabel: formatQuota }));
+    const shortTag = vm.runInContext(`(function(label) { ${shortTagExpr} })`, vm.createContext({ formatQuotaLabel: formatQuota, i18n: i18nFn }));
     for (const h of [noData, live]) {
         h.context.windowsSection = { controller: h.root, namePrefix: 'claude', placeholderWindows: placeholders,
             formatQuotaLabel: formatQuota, shortTag };
     }
-    assert.deepEqual(['Session (5h)', '7d', '7d Sonnet', '7d Fable', 'Gemini · 5h', 'Gemini · 7d', 'Argon · 7d'].map(shortTag),
-        ['5h', '7d', '7d', '7d', '5h', '7d', '7d']);
+    assert.deepEqual(['5 hour', 'weekly', 'weekly Sonnet', 'weekly Fable', 'Gemini · 5 hour', 'Gemini · weekly', 'Argon · weekly', 'Session (5h)', '7d'].map(shortTag),
+        ['5 hour', 'weekly', 'weekly', 'weekly', '5 hour', 'weekly', 'weekly', '5 hour', 'weekly']);
     assert.equal(formatQuota('Session (5h)'), '5h');
-    assert.equal(formatQuota('7d'), '7d');
-    assert.equal(formatQuota('Gemini · 5h'), 'Gemini 5h');
-    assert.equal(formatQuota('Gemini · 7d'), 'Gemini 7d');
-    assert.equal(formatQuota('Argon · 7d'), 'Argon 7d');
+    assert.equal(formatQuota('weekly'), 'weekly');
+    assert.equal(formatQuota('Gemini · 5 hour'), 'Gemini 5 hour');
+    assert.equal(formatQuota('Gemini · weekly'), 'Gemini weekly');
+    assert.equal(formatQuota('Argon · weekly'), 'Argon weekly');
 
     const models = evaluateBinding(windowsQml, modelExpression, noData);
     assert.equal(models, placeholders);
@@ -600,8 +599,8 @@ test('main refresh action and tooltip keep providers independent', () => {
     assert.equal(evaluateBinding(cardQml, enabled, agy), false);
     claude.deliver(claudeSnapshot({ updated_at: 222 }));
     agy.deliver(agySnapshot({ updated_at: 222 }));
-    assert.equal(toolTip(claude.root), 'Claude: 36% left · 5h resets 3h 12m');
-    assert.equal(toolTip(agy.root), 'Antigravity: 60% left · 5h resets 3h 0m');
+    assert.equal(toolTip(claude.root), 'Claude: 36% left · 5 hour resets 3h 12m');
+    assert.equal(toolTip(agy.root), 'Antigravity: 60% left · 5 hour resets 3h 0m');
     assert.match(toolTip(codex.root), /^Codex: Showing saved quota/);
     assert.equal(codex.root.serverCooldownSeconds, 120); assert.equal(claude.root.serverCooldownSeconds, 0); assert.equal(agy.root.serverCooldownSeconds, 0);
 });
@@ -624,13 +623,13 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
     codex5h.deliver(snapshot({ limit_reached: false, has_session: true, session_used_percent: 72, session_left_percent: 28,
         session_reset_in: '2h 15m', session_reset_formatted: 'Today 20:00', session_time_left_percent: 45 }));
     assert.deepEqual(summary(codex5h.root), {
-        ok: true, displayName: 'Codex', tag: '5h', quotaLeft: 28, quotaColor: '#f39c12', timeLeftPct: 45, timeText: '2h 15m'
+        ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 28, quotaColor: '#f39c12', timeLeftPct: 45, timeText: '2h 15m'
     });
 
     const codex7d = harness(); codex7d.startup();
     codex7d.deliver(snapshot({ has_session: false, reset_in: '4d 6h', cycle_elapsed_percent: 40 }));
     assert.deepEqual(summary(codex7d.root), {
-        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 28, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '4d 6h'
+        ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 28, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '4d 6h'
     });
 
     // Codex with exhausted 7d and remaining 5h shows the blocking 7d row, not a green 5h row.
@@ -641,7 +640,7 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
         has_session: true, session_used_percent: 5, session_left_percent: 95,
         session_reset_in: '4h 30m', session_reset_formatted: 'Today 20:00', session_time_left_percent: 90 }));
     assert.deepEqual(summary(codexWeeklyBlocked.root), {
-        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
+        ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
     });
 
     // Codex with exhausted 5h and remaining 7d keeps the blocking 5h row.
@@ -651,7 +650,7 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
         has_session: true, session_used_percent: 100, session_left_percent: 0,
         session_reset_in: '1h 10m', session_reset_formatted: 'Today 18:00', session_time_left_percent: 23 }));
     assert.deepEqual(summary(codexSessionBlocked.root), {
-        ok: true, displayName: 'Codex', tag: '5h', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 23, timeText: '1h 10m'
+        ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 23, timeText: '1h 10m'
     });
 
     // Both windows exhausted: 7d is the later reset, so show 7d.
@@ -661,7 +660,7 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
         has_session: true, session_used_percent: 100, session_left_percent: 0,
         session_reset_in: '1h 10m', session_reset_formatted: 'Today 18:00', session_time_left_percent: 23 }));
     assert.deepEqual(summary(codexBothBlocked.root), {
-        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
+        ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 57.5, timeText: '4d'
     });
 
     // No reset timers: exhausted 7d still wins the fallback row.
@@ -670,7 +669,7 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
         weekly_used_percent: 100, weekly_left_percent: 0, limit_reached: true, reset_in: '--',
         has_session: true, session_used_percent: 5, session_left_percent: 95, session_reset_in: '--', session_reset_formatted: '--' }));
     assert.deepEqual(summary(codexNoTimer.root), {
-        ok: true, displayName: 'Codex', tag: '7d', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 0, timeText: '—'
+        ok: true, displayName: 'Codex', tag: 'weekly', quotaLeft: 0, quotaColor: '#e74c3c', timeLeftPct: 0, timeText: '—'
     });
 
     // Server limit_reached with quota left in both windows: 5h row turns red like the ring.
@@ -680,35 +679,35 @@ test('providerSummary and Tooltip.qml drive a shared quota and time bar (5h or 7
         has_session: true, session_used_percent: 20, session_left_percent: 80,
         session_reset_in: '3h', session_reset_formatted: 'Today 21:00', session_time_left_percent: 60 }));
     assert.deepEqual(summary(codexServerLimit.root), {
-        ok: true, displayName: 'Codex', tag: '5h', quotaLeft: 80, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '3h'
+        ok: true, displayName: 'Codex', tag: '5 hour', quotaLeft: 80, quotaColor: '#e74c3c', timeLeftPct: 60, timeText: '3h'
     });
 
     // Claude falls back to 7d when 5h has not started.
     const claude7d = claudeHarness(); claude7d.startup();
     claude7d.deliver(claudeSnapshot({ left_percent: 82, windows: [
-        { id: 'session', label: 'Session (5h)', used_percent: 0, left_percent: 100, window_seconds: 18000,
+        { id: 'session', label: '5 hour', used_percent: 0, left_percent: 100, window_seconds: 18000,
           reset_in: 'Not started', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0,
           time_left_text: '—', limit_reached: false },
-        { id: 'weekly', label: '7d', used_percent: 18, left_percent: 82, window_seconds: 604800,
+        { id: 'weekly', label: 'weekly', used_percent: 18, left_percent: 82, window_seconds: 604800,
           reset_in: '4d 6h', reset_formatted: 'Fri, 19 Dec 12:00', remaining_seconds: 367200,
           time_left_percent: 60.7, time_left_text: '4.2d left', limit_reached: false }
     ] }));
     assert.deepEqual(summary(claude7d.root), {
-        ok: true, displayName: 'Claude', tag: '7d', quotaLeft: 82, quotaColor: '#2ecc71', timeLeftPct: 60.7, timeText: '4d 6h'
+        ok: true, displayName: 'Claude', tag: 'weekly', quotaLeft: 82, quotaColor: '#2ecc71', timeLeftPct: 60.7, timeText: '4d 6h'
     });
 
     // Antigravity shows 100% and empty time bar when all windows are idle.
     const agyIdle = agyHarness(); agyIdle.startup();
     agyIdle.deliver(agySnapshot({ left_percent: 100, windows: [
-        { id: 'gemini_5h', label: 'Gemini · 5h', used_percent: 0, left_percent: 100, window_seconds: 18000,
+        { id: 'gemini_5h', label: 'Gemini · 5 hour', used_percent: 0, left_percent: 100, window_seconds: 18000,
           reset_in: 'Not started', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0,
           time_left_text: '—', limit_reached: false },
-        { id: 'gemini_weekly', label: 'Gemini · 7d', used_percent: 0, left_percent: 100, window_seconds: 604800,
+        { id: 'gemini_weekly', label: 'Gemini · weekly', used_percent: 0, left_percent: 100, window_seconds: 604800,
           reset_in: 'Not started', reset_formatted: '--', remaining_seconds: null, time_left_percent: 0,
           time_left_text: '—', limit_reached: false }
     ] }));
     assert.deepEqual(summary(agyIdle.root), {
-        ok: true, displayName: 'Antigravity', tag: '5h', quotaLeft: 100, quotaColor: '#2ecc71', timeLeftPct: 0, timeText: '—'
+        ok: true, displayName: 'Antigravity', tag: '5 hour', quotaLeft: 100, quotaColor: '#2ecc71', timeLeftPct: 0, timeText: '—'
     });
 });
 

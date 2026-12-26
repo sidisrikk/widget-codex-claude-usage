@@ -206,7 +206,7 @@ def build_snapshot(data, credits_list):
     if has_session:
         resets.append({
             "id": "reset_session",
-            "label": "Session (5h)",
+            "label": "5 hour",
             "kind": "session",
             "countdown": session_reset_in_str,
             "date": session_reset_formatted,
@@ -218,7 +218,7 @@ def build_snapshot(data, credits_list):
     # Weekly Quota Window
     resets.append({
         "id": "reset_weekly",
-        "label": "7d",
+        "label": "weekly",
         "kind": "weekly",
         "countdown": reset_in_str,
         "date": reset_formatted,

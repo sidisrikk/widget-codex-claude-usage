@@ -16,7 +16,7 @@ Item {
     readonly property real colGap: PlasmaCore.Units.smallSpacing * 1.5
     readonly property real rowGap: PlasmaCore.Units.smallSpacing / 2
     readonly property real nameWidth: PlasmaCore.Units.gridUnit * 5.6
-    readonly property real tagWidth: PlasmaCore.Units.gridUnit * 1.8
+    readonly property real tagWidth: PlasmaCore.Units.gridUnit * 3.4
     readonly property real timeWidth: PlasmaCore.Units.gridUnit * 5.2
     readonly property real buttonWidth: PlasmaCore.Units.iconSizes.small + PlasmaCore.Units.smallSpacing * 2
 
@@ -104,8 +104,8 @@ Item {
                     iconSource: Qt.resolvedUrl("../icons/claude.png")
                     title: i18n("Claude")
                     placeholderWindows: [
-                        {id: "session", label: i18n("Session (5h)")},
-                        {id: "weekly", label: i18n("7d")}
+                        {id: "session", label: i18n("5 hour")},
+                        {id: "weekly", label: i18n("weekly")}
                     ]
                 }
 
@@ -116,9 +116,8 @@ Item {
                     iconSource: Qt.resolvedUrl("../icons/antigravity.png")
                     title: i18n("Antigravity")
                     placeholderWindows: [
-                        {id: "gemini_5h", label: i18n("Gemini · 5h")},
-                        {id: "gemini_weekly", label: i18n("Gemini · 7d")},
-                        {id: "argon_weekly", label: i18n("Argon · 7d")}
+                        {id: "gemini_5h", label: i18n("Gemini · 5 hour")},
+                        {id: "gemini_weekly", label: i18n("Gemini · weekly")}
                     ]
                 }
 

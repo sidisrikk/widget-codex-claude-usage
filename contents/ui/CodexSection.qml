@@ -13,14 +13,14 @@ ColumnLayout {
 
     UsageWindowCard {
         objectName: "sessionCard"
-        visible: codex.hasSession
+        visible: !codex.hasData || codex.hasSession
         firstRow: true
         controller: codex
         iconSource: Qt.resolvedUrl("../icons/codex.png")
         providerName: i18n("Codex")
         namePrefix: "codex"
-        label: i18n("5h")
-        fullLabel: i18n("Session (5h)")
+        label: i18n("5 hour")
+        fullLabel: i18n("5 hour")
         hasData: codex.hasData
         quotaPercent: codex.sessionLeftPercent
         quotaColor: codex.colorFor(quotaPercent, quotaPercent <= 0)
@@ -31,13 +31,13 @@ ColumnLayout {
 
     UsageWindowCard {
         objectName: "cycleCard"
-        firstRow: !codex.hasSession
+        firstRow: codex.hasData && !codex.hasSession
         controller: codex
         iconSource: Qt.resolvedUrl("../icons/codex.png")
         providerName: i18n("Codex")
         namePrefix: "codex"
-        label: i18n("7d")
-        fullLabel: i18n("7d")
+        label: i18n("weekly")
+        fullLabel: i18n("weekly")
         hasData: codex.hasData
         quotaPercent: codex.weeklyLeftPercent
         quotaColor: codex.colorFor(quotaPercent, quotaPercent <= 0)
