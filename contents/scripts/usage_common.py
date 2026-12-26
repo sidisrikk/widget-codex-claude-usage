@@ -257,8 +257,8 @@ def request_json(url, headers, ctx, timeout):
     return data
 
 
-def run(load_cache, fetch_result, expired_message, denied_message):
-    """Classify failures and print one JSON result for the frontend."""
+def execute(load_cache, fetch_result, expired_message, denied_message):
+    """Classify failures and return one JSON-serializable result dict."""
     cached = None
     try:
         cached = load_cache()
@@ -286,4 +286,10 @@ def run(load_cache, fetch_result, expired_message, denied_message):
         result = failure(cached, "offline", "Network unreachable or timed out.", True)
     except Exception:
         result = failure(cached, "error", "Invalid response or unexpected fetch failure.")
+    return result
+
+
+def run(load_cache, fetch_result, expired_message, denied_message):
+    """Classify failures and print one JSON result for the frontend."""
+    result = execute(load_cache, fetch_result, expired_message, denied_message)
     print(json.dumps(result, allow_nan=False))
