@@ -127,10 +127,12 @@ class AiUsageCliTests(unittest.TestCase):
         # Table header and column positions are identical between loading and finished states.
         self.assertEqual(loading_table.splitlines()[0], done_table.splitlines()[0])
         self.assertEqual(loading_table.splitlines()[1], done_table.splitlines()[1])
-        # Provider rows stay at the exact same line indices (2..7).
-        for idx, name in ((2, "Codex"), (4, "Claude"), (6, "Antigravity")):
+        # Provider rows stay at the exact same line indices with a blank line between providers.
+        for idx, name in ((2, "Codex"), (5, "Claude"), (8, "Antigravity")):
             self.assertTrue(loading_table.splitlines()[idx].startswith(name))
             self.assertTrue(done_table.splitlines()[idx].startswith(name))
+        self.assertEqual(done_table.splitlines()[4], "")
+        self.assertEqual(done_table.splitlines()[7], "")
 
     def test_codex_resets_hidden_when_only_standard_windows(self):
         codex_no_credits = dict(CODEX_OK, resets=[

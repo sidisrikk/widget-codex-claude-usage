@@ -74,60 +74,65 @@ Item {
             }
         }
 
-        Repeater {
-            model: root.providers
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: PlasmaCore.Units.mediumSpacing
 
-            delegate: RowLayout {
-                id: row
-                readonly property var usage: modelData
-                readonly property var info: root.providerSummary(usage)
-                spacing: tooltipRoot.colGap
+            Repeater {
+                model: root.providers
 
-                PlasmaComponents.Label {
-                    Layout.preferredWidth: tooltipRoot.nameWidth
-                    text: row.info.displayName
-                    font.bold: true
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                }
+                delegate: RowLayout {
+                    id: row
+                    readonly property var usage: modelData
+                    readonly property var info: root.providerSummary(usage)
+                    spacing: tooltipRoot.colGap
 
-                // Error / refreshing / no-data state
-                PlasmaComponents.Label {
-                    visible: !row.info.ok
-                    Layout.preferredWidth: tooltipRoot.tagWidth + tooltipRoot.barWidth
-                        + tooltipRoot.timeWidth + tooltipRoot.colGap * 2
-                    text: row.info.ok ? "" : row.info.noticeText
-                    opacity: 0.75
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                }
+                    PlasmaComponents.Label {
+                        Layout.preferredWidth: tooltipRoot.nameWidth
+                        text: row.info.displayName
+                        font.bold: true
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
 
-                // Window tag (5h or 7d)
-                PlasmaComponents.Label {
-                    visible: row.info.ok
-                    Layout.preferredWidth: tooltipRoot.tagWidth
-                    text: row.info.ok ? row.info.tag : ""
-                    opacity: 0.75
-                }
+                    // Error / refreshing / no-data state
+                    PlasmaComponents.Label {
+                        visible: !row.info.ok
+                        Layout.preferredWidth: tooltipRoot.tagWidth + tooltipRoot.barWidth
+                            + tooltipRoot.timeWidth + tooltipRoot.colGap * 2
+                        text: row.info.ok ? "" : row.info.noticeText
+                        opacity: 0.75
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
 
-                QuotaTimeBar {
-                    visible: row.info.ok
-                    Layout.preferredWidth: tooltipRoot.barWidth
-                    Layout.alignment: Qt.AlignVCenter
-                    quotaPercent: row.info.ok ? row.info.quotaLeft : 0
-                    timePercent: row.info.ok ? row.info.timeLeftPct : 0
-                    quotaColor: row.info.ok ? row.info.quotaColor : PlasmaCore.Theme.textColor
-                }
+                    // Window tag (5 hour or weekly)
+                    PlasmaComponents.Label {
+                        visible: row.info.ok
+                        Layout.preferredWidth: tooltipRoot.tagWidth
+                        text: row.info.ok ? row.info.tag : ""
+                        opacity: 0.75
+                    }
 
-                // Time Left timer
-                PlasmaComponents.Label {
-                    visible: row.info.ok
-                    Layout.preferredWidth: tooltipRoot.timeWidth
-                    horizontalAlignment: Text.AlignRight
-                    text: row.info.ok ? row.info.timeText : ""
-                    color: PlasmaCore.Theme.highlightColor
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
+                    QuotaTimeBar {
+                        visible: row.info.ok
+                        Layout.preferredWidth: tooltipRoot.barWidth
+                        Layout.alignment: Qt.AlignVCenter
+                        quotaPercent: row.info.ok ? row.info.quotaLeft : 0
+                        timePercent: row.info.ok ? row.info.timeLeftPct : 0
+                        quotaColor: row.info.ok ? row.info.quotaColor : PlasmaCore.Theme.textColor
+                    }
+
+                    // Time Left timer
+                    PlasmaComponents.Label {
+                        visible: row.info.ok
+                        Layout.preferredWidth: tooltipRoot.timeWidth
+                        horizontalAlignment: Text.AlignRight
+                        text: row.info.ok ? row.info.timeText : ""
+                        color: PlasmaCore.Theme.highlightColor
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
                 }
             }
         }

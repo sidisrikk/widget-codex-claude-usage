@@ -398,10 +398,6 @@ def format_controls_line(updated, once, refresh_minutes, use_color=True,
 def format_table(entries, use_color=True, footer=None, footer_styled=False, spinner=None,
                  row_counts=None, reset_rows=RESERVED_RESET_ROWS, show_resets=False, max_width=None):
     row_counts = row_counts or {}
-    rows = []
-    for key, label, data in entries:
-        rows.extend(extract_rows(key, label, data, spinner=spinner,
-                                 min_rows=row_counts.get(key, RESERVED_ROWS)))
 
     header = (f"{'Provider':<{COL_PROVIDER}}  {'Window':<{COL_WINDOW}}  "
               f"{'Quota Left':<{COL_BAR}}  Reset In")
@@ -411,23 +407,28 @@ def format_table(entries, use_color=True, footer=None, footer_styled=False, spin
         paint(header, BOLD, use_color),
         paint(divider, DIM, use_color),
     ]
-    for provider, window, left_pct, bar_tag, reset_text, status, reached in rows:
-        color = color_for(status, left_pct, reached)
-        p_col = f"{fit(provider, COL_PROVIDER):<{COL_PROVIDER}}"
-        w_col = f"{fit(window, COL_WINDOW):<{COL_WINDOW}}"
-        r_col = f"{fit(reset_text, COL_RESET):<{COL_RESET}}"
-        if left_pct is None:
-            if bar_tag is not None:
-                bar_col = paint(f"{fit(bar_tag, COL_BAR):<{COL_BAR}}", color, use_color)
+    for group_idx, (key, label, data) in enumerate(entries):
+        if group_idx > 0:
+            lines.append("")
+        group_rows = extract_rows(key, label, data, spinner=spinner,
+                                  min_rows=row_counts.get(key, RESERVED_ROWS))
+        for provider, window, left_pct, bar_tag, reset_text, status, reached in group_rows:
+            color = color_for(status, left_pct, reached)
+            p_col = f"{fit(provider, COL_PROVIDER):<{COL_PROVIDER}}"
+            w_col = f"{fit(window, COL_WINDOW):<{COL_WINDOW}}"
+            r_col = f"{fit(reset_text, COL_RESET):<{COL_RESET}}"
+            if left_pct is None:
+                if bar_tag is not None:
+                    bar_col = paint(f"{fit(bar_tag, COL_BAR):<{COL_BAR}}", color, use_color)
+                else:
+                    bar_col = paint("░" * COL_BAR, DIM, use_color)
+                if status == "placeholder":
+                    w_col = paint(w_col, DIM, use_color)
+                    r_col = paint(r_col, DIM, use_color)
+                lines.append(f"{p_col}  {w_col}  {bar_col}  {r_col}")
             else:
-                bar_col = paint("░" * COL_BAR, DIM, use_color)
-            if status == "placeholder":
-                w_col = paint(w_col, DIM, use_color)
-                r_col = paint(r_col, DIM, use_color)
-            lines.append(f"{p_col}  {w_col}  {bar_col}  {r_col}")
-        else:
-            bar_str = render_bar(left_pct, color, use_color)
-            lines.append(f"{p_col}  {w_col}  {bar_str}  {r_col}")
+                bar_str = render_bar(left_pct, color, use_color)
+                lines.append(f"{p_col}  {w_col}  {bar_str}  {r_col}")
 
     codex_entry = next((data for key, _lbl, data in entries if key == "codex"), None)
     if has_extra_resets(codex_entry) or (codex_entry is None and show_resets):

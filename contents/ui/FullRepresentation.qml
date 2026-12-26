@@ -99,6 +99,7 @@ Item {
 
                 WindowsSection {
                     objectName: "claudeSection"
+                    Layout.topMargin: PlasmaCore.Units.mediumSpacing
                     namePrefix: "claude"
                     controller: root.claude
                     iconSource: Qt.resolvedUrl("../icons/claude.png")
@@ -111,6 +112,7 @@ Item {
 
                 WindowsSection {
                     objectName: "agySection"
+                    Layout.topMargin: PlasmaCore.Units.mediumSpacing
                     namePrefix: "agy"
                     controller: root.agy
                     iconSource: Qt.resolvedUrl("../icons/antigravity.png")
