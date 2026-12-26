@@ -90,6 +90,8 @@ function registerCoreTests(test) {
         assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ time_left_percent: 101 })] })), false);
         assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ window_seconds: 0 })] })), false);
         assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ window_seconds: -18000 })] })), false);
+        assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ tag: undefined })] })), false);
+        assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ tag: 123 })] })), false);
         assert.equal(Logic.validResponse(snapshot({ windows: [codexWindow({ used_percent: 105 })] })), false);
     });
 

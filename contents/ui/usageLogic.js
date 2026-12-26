@@ -41,7 +41,7 @@ function validReset(reset) {
 
 function validWindow(entry) {
     if (!entry || typeof entry !== "object") return false;
-    var keys = ["id", "label", "reset_in", "reset_formatted", "time_left_text"];
+    var keys = ["id", "label", "tag", "reset_in", "reset_formatted", "time_left_text"];
     for (var i = 0; i < keys.length; i++) if (typeof entry[keys[i]] !== "string") return false;
     if (!validPercent(entry.used_percent) || !validPercent(entry.left_percent)
             || !validPercent(entry.time_left_percent)
@@ -175,7 +175,7 @@ function providerSummary(usage) {
     }
     var chosen = blocking || preferred;
     if (chosen) {
-        tag = chosen.window_seconds <= 6 * 3600 ? "5 hour" : "weekly";
+        tag = chosen.tag;
         quotaLeft = chosen.left_percent;
         reached = chosen.limit_reached || quotaLeft <= 0 || usage.limitReached;
         if (chosen.remaining_seconds !== null && chosen.reset_in

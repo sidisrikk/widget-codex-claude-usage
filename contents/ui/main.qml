@@ -84,8 +84,8 @@ Item {
         displayName: i18n("Antigravity")
         iconSource: Qt.resolvedUrl("../icons/antigravity.png")
         placeholderWindows: [
-            {id: "gemini_5h", label: i18n("Gemini · 5 hour")},
-            {id: "gemini_weekly", label: i18n("Gemini · weekly")}
+            {id: "gemini_5h", label: i18n("Gemini · 5 hour"), tag: i18n("5 hour")},
+            {id: "gemini_weekly", label: i18n("Gemini · weekly"), tag: i18n("weekly")}
         ]
         refreshInterval: root.refreshInterval
         warningThreshold: root.warningThreshold

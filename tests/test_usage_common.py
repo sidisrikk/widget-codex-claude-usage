@@ -114,8 +114,12 @@ class UsageCommonHelpersTests(unittest.TestCase):
         snap = self._snapshot()
         self.assertTrue(usage_common.valid_windows_snapshot(snap))
         self.assertEqual(snap["left_percent"], 75)
+        self.assertEqual(snap["windows"][0]["tag"], "5 hour")
         self.assertEqual(snap["windows"][0]["time_left_percent"], 40.0)
         self.assertEqual(snap["windows"][0]["time_left_text"], "2.0h left")
+        self.assertEqual(usage_common.window_tag(5 * 3600), "5 hour")
+        self.assertEqual(usage_common.window_tag(7 * 86400), "weekly")
+        self.assertEqual(usage_common.window_tag(30 * 86400), "30d 0h 0m")
         self.assertFalse(usage_common.valid_windows_snapshot({**snap, "has_data": 1}))
         self.assertFalse(usage_common.valid_windows_snapshot({**snap, "left_percent": 101}))
         self.assertFalse(usage_common.valid_windows_snapshot({**snap, "windows": []}))
@@ -125,6 +129,11 @@ class UsageCommonHelpersTests(unittest.TestCase):
             self.assertFalse(usage_common.valid_windows_snapshot(bad_win))
             self.cache.write_text(json.dumps(bad_win), encoding="utf-8")
             self.assertIsNone(usage_common.load_json_cache(str(self.cache)))
+        missing_tag = {**snap, "windows": [{k: v for k, v in snap["windows"][0].items() if k != "tag"}]}
+        self.assertFalse(usage_common.valid_windows_snapshot(missing_tag))
+        self.cache.write_text(json.dumps(missing_tag), encoding="utf-8")
+        loaded = usage_common.load_json_cache(str(self.cache))
+        self.assertEqual(loaded["windows"][0]["tag"], "5 hour")
 
 
 class UsageCommonNetworkTests(unittest.TestCase):

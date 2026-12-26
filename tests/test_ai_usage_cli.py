@@ -21,9 +21,9 @@ CODEX_OK = {
     "used_percent": 35,
     "limit_reached": False,
     "windows": [
-        {"id": "session", "label": "5 hour", "left_percent": 80,
+        {"id": "session", "label": "5 hour", "tag": "5 hour", "left_percent": 80,
          "reset_in": "2h 15m", "limit_reached": False},
-        {"id": "weekly", "label": "weekly", "left_percent": 65,
+        {"id": "weekly", "label": "weekly", "tag": "weekly", "left_percent": 65,
          "reset_in": "4d 3h 10m", "limit_reached": False},
     ],
     "resets": [
@@ -45,9 +45,9 @@ CLAUDE_OK = {
     "used_percent": 70,
     "limit_reached": False,
     "windows": [
-        {"id": "session", "label": "5 hour", "left_percent": 90,
+        {"id": "session", "label": "5 hour", "tag": "5 hour", "left_percent": 90,
          "reset_in": "3h 40m", "limit_reached": False},
-        {"id": "weekly", "label": "weekly", "left_percent": 30,
+        {"id": "weekly", "label": "weekly", "tag": "weekly", "left_percent": 30,
          "reset_in": "5d 1h 0m", "limit_reached": False},
     ],
 }
@@ -160,6 +160,18 @@ class AiUsageCliTests(unittest.TestCase):
         self.assertIn("weekly", table)
         self.assertIn("Codex Resets", table)
         self.assertIn("Credit", table)
+
+    def test_cli_renders_canonical_window_tag_for_argon(self):
+        agy = {
+            "status": "ok", "has_data": True, "left_percent": 95, "used_percent": 5, "limit_reached": False,
+            "windows": [
+                {"id": "argon_weekly", "label": "Argon · weekly", "tag": "weekly",
+                 "left_percent": 95, "reset_in": "4d 0h 0m", "limit_reached": False},
+            ],
+        }
+        table = cli.format_table([("agy", "Antigravity", agy)], use_color=False, footer="Updated 12:00:00")
+        self.assertIn("weekly", table)
+        self.assertNotIn("Argon · weekly", table)
 
     def test_codex_resets_hidden_when_only_standard_windows(self):
         codex_no_credits = dict(CODEX_OK, resets=[

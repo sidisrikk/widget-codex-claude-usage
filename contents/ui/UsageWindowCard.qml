@@ -15,10 +15,12 @@ Item {
     property var windowData: null
     property var columns
     property bool firstRow: false
-    property string label
-    property string fullLabel: label
 
-    readonly property bool hasData: card.windowData !== null
+    readonly property bool hasData: card.controller.hasData && card.windowData !== null
+    readonly property string rawTag: card.windowData ? (card.windowData.tag || card.windowData.label || "") : ""
+    readonly property string label: rawTag === "5 hour" ? i18n("5 hour")
+        : (rawTag === "weekly" ? i18n("weekly") : rawTag)
+    readonly property string fullLabel: card.windowData ? (card.windowData.label || card.windowData.tag || "") : ""
     readonly property string providerName: card.controller.displayName
     readonly property string namePrefix: card.controller.provider
     readonly property url iconSource: card.controller.iconSource

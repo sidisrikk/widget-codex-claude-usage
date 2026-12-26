@@ -110,7 +110,9 @@ Item {
                     PlasmaComponents.Label {
                         visible: row.info.ok
                         Layout.preferredWidth: tooltipRoot.tagWidth
-                        text: row.info.ok ? row.info.tag : ""
+                        text: !row.info.ok ? ""
+                            : (row.info.tag === "5 hour" ? i18n("5 hour")
+                                : (row.info.tag === "weekly" ? i18n("weekly") : row.info.tag))
                         opacity: 0.75
                     }
 

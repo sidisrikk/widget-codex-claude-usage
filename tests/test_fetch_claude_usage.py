@@ -174,8 +174,8 @@ class FetchClaudeUsageTests(unittest.TestCase):
         result = self.run_fetch()
         self.assertEqual([w["id"] for w in result["windows"]], ["session", "weekly", "weekly_fable"])
         window = result["windows"][-1]
-        self.assertEqual((window["label"], window["used_percent"], window["left_percent"]),
-                         ("weekly Fable", 95, 5))
+        self.assertEqual((window["label"], window["tag"], window["used_percent"], window["left_percent"]),
+                         ("weekly Fable", "weekly", 95, 5))
         self.assertEqual((window["remaining_seconds"], window["reset_in"]), (86400, "1d 0h 0m"))
         self.assertEqual(result["left_percent"], 5)
         self.assertTrue(backend.valid_cached_snapshot(result))

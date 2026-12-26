@@ -48,11 +48,29 @@ def valid_reset(reset):
     return reset["remaining_seconds"] is None or number(reset["remaining_seconds"])
 
 
+def window_tag(window_seconds):
+    if window_seconds <= 6 * 3600:
+        return "5 hour"
+    if window_seconds <= 7 * 86400:
+        return "weekly"
+    return format_relative_time(window_seconds)
+
+
+def ensure_window_tags(data):
+    """Backfill canonical tag on pre-upgrade cached windows that lack it."""
+    if isinstance(data, dict) and isinstance(data.get("windows"), list):
+        for window in data["windows"]:
+            if (isinstance(window, dict) and "tag" not in window
+                    and number(window.get("window_seconds")) and window["window_seconds"] > 0):
+                window["tag"] = window_tag(window["window_seconds"])
+    return data
+
+
 def valid_window(window):
     if not isinstance(window, dict):
         return False
     if not all(isinstance(window.get(key), str) for key in
-               ("id", "label", "reset_in", "reset_formatted", "time_left_text")):
+               ("id", "label", "tag", "reset_in", "reset_formatted", "time_left_text")):
         return False
     if not all(number(window.get(key)) for key in
                ("used_percent", "left_percent", "window_seconds", "time_left_percent")):
@@ -102,6 +120,7 @@ def window_entry(window_id, label, window_seconds, used, reset_dt, now_utc, limi
     return {
         "id": window_id,
         "label": label,
+        "tag": window_tag(window_seconds),
         "used_percent": round(used, 1),
         "left_percent": left,
         "window_seconds": window_seconds,

@@ -24,6 +24,7 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
 from usage_windows import (  # noqa: E402,F401
+    ensure_window_tags,
     format_relative_time,
     format_time_left,
     number,
@@ -31,6 +32,7 @@ from usage_windows import (  # noqa: E402,F401
     valid_window,
     valid_windows_snapshot,
     window_entry,
+    window_tag,
     windows_snapshot,
 )
 
@@ -64,6 +66,7 @@ def load_json_cache(path, validator=valid_windows_snapshot, migrate=None):
             data = migrate(data)
             if data is None:
                 return None
+        ensure_window_tags(data)
         json.dumps(data, allow_nan=False)
         return data if validator(data) else None
     except Exception:

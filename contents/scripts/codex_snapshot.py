@@ -19,6 +19,7 @@ from usage_common import (  # noqa: E402
     valid_reset,
     valid_windows_snapshot,
     window_entry,
+    window_tag,
     windows_snapshot,
 )
 
@@ -85,7 +86,8 @@ def _valid_legacy_flat(data):
 def _legacy_window_entry(window_id, label, window_seconds, used, left, reset_in,
                          reset_formatted, time_left_pct, time_left_text, remaining_seconds):
     return {
-        "id": window_id, "label": label, "window_seconds": window_seconds,
+        "id": window_id, "label": label, "tag": window_tag(window_seconds),
+        "window_seconds": window_seconds,
         "used_percent": round(float(used), 1), "left_percent": int(max(0, min(100, round(left)))),
         "reset_in": reset_in, "reset_formatted": reset_formatted,
         "remaining_seconds": remaining_seconds, "time_left_percent": round(float(time_left_pct), 1),

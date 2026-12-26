@@ -78,7 +78,7 @@ function failure(extra = {}) {
 }
 
 function codexWindow(extra = {}) {
-    return { id: 'weekly', label: 'weekly', used_percent: 72, left_percent: 28, window_seconds: 604800,
+    return { id: 'weekly', label: 'weekly', tag: 'weekly', used_percent: 72, left_percent: 28, window_seconds: 604800,
         reset_in: '4d', reset_formatted: 'Friday', remaining_seconds: 345600,
         time_left_percent: 57.5, time_left_text: '4.0d left', limit_reached: false, ...extra };
 }
@@ -93,7 +93,7 @@ function snapshot(extra = {}) {
 }
 
 function claudeWindow(extra = {}) {
-    return { id: 'weekly', label: '7d', used_percent: 18, left_percent: 82, window_seconds: 604800,
+    return { id: 'weekly', label: '7d', tag: 'weekly', used_percent: 18, left_percent: 82, window_seconds: 604800,
         reset_in: '4d 6h 10m', reset_formatted: 'Fri, 30 Oct 20:00', remaining_seconds: 367800,
         time_left_percent: 60.8, time_left_text: '4.3d left', limit_reached: false, ...extra };
 }
@@ -101,7 +101,7 @@ function claudeWindow(extra = {}) {
 function claudeSnapshot(extra = {}) {
     return { ...failure(), status: 'ok', retryable: false, has_data: true, plan: 'Pro',
         used_percent: 64, left_percent: 36, limit_reached: false,
-        windows: [claudeWindow({ id: 'session', label: 'Session (5h)', used_percent: 64, left_percent: 36,
+        windows: [claudeWindow({ id: 'session', label: 'Session (5h)', tag: '5 hour', used_percent: 64, left_percent: 36,
             window_seconds: 18000, reset_in: '3h 12m', reset_formatted: 'Wed, 28 Oct 23:40',
             remaining_seconds: 11520, time_left_percent: 64, time_left_text: '3.2h left' }), claudeWindow()],
         updated_at: 111, updated_formatted: '12:34:56', ...extra };
@@ -121,13 +121,13 @@ function agySnapshot(extra = {}) {
     return { ...failure(), status: 'ok', retryable: false, has_data: true, plan: 'Antigravity',
         used_percent: 40.0, left_percent: 60, limit_reached: false,
         windows: [
-            { id: 'gemini_5h', label: 'Gemini · 5h', used_percent: 40.0, left_percent: 60,
+            { id: 'gemini_5h', label: 'Gemini · 5h', tag: '5 hour', used_percent: 40.0, left_percent: 60,
               window_seconds: 18000, reset_in: '3h 0m', reset_formatted: 'Wed, 28 Oct 23:40',
               remaining_seconds: 10800, time_left_percent: 60.0, time_left_text: '3.0h left', limit_reached: false },
-            { id: 'gemini_weekly', label: 'Gemini · 7d', used_percent: 15.0, left_percent: 85,
+            { id: 'gemini_weekly', label: 'Gemini · 7d', tag: 'weekly', used_percent: 15.0, left_percent: 85,
               window_seconds: 604800, reset_in: '5d 0h 0m', reset_formatted: 'Sun, 01 Nov 20:00',
               remaining_seconds: 432000, time_left_percent: 71.4, time_left_text: '5.0d left', limit_reached: false },
-            { id: 'argon_weekly', label: 'Argon · 7d', used_percent: 5.0, left_percent: 95,
+            { id: 'argon_weekly', label: 'Argon · 7d', tag: 'weekly', used_percent: 5.0, left_percent: 95,
               window_seconds: 604800, reset_in: '4d 0h 0m', reset_formatted: 'Sat, 31 Oct 20:00',
               remaining_seconds: 345600, time_left_percent: 57.1, time_left_text: '4.0d left', limit_reached: false }
         ],

@@ -65,14 +65,6 @@ def short_status_tag(status):
     return "Error"
 
 
-def normalize_window_label(win_id, label):
-    if win_id == "gemini_5h":
-        return "5 hour"
-    if win_id == "gemini_weekly":
-        return "weekly"
-    return label or "—"
-
-
 def render_bar(left_percent, color_code, use_color):
     filled = max(0, min(COL_BAR, int(round(left_percent / 100.0 * COL_BAR))))
     empty = COL_BAR - filled
@@ -106,7 +98,7 @@ def extract_rows(key, label, data, spinner=None, min_rows=RESERVED_ROWS):
     for idx, win in enumerate(data.get("windows", [])):
         rows.append((
             label if idx == 0 else "",
-            normalize_window_label(win.get("id"), win.get("label")),
+            win.get("tag") or win.get("label") or "—",
             int(round(win["left_percent"])),
             None,
             win.get("reset_in", "--"),

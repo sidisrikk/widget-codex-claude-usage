@@ -163,6 +163,8 @@ class FetchAgyUsageTests(unittest.TestCase):
 
         # Argon: remaining 0.95 -> 95% left, 5% used
         self.assertEqual(argon["label"], "Argon · weekly")
+        self.assertEqual(argon["tag"], "weekly")
+        self.assertEqual(gemini_5h["tag"], "5 hour")
         self.assertEqual((argon["left_percent"], argon["used_percent"]), (95, 5.0))
         self.assertEqual(argon["window_seconds"], 7 * 86400)
 
