@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import org.kde.plasma.plasmoid 2.0
 import org.kde.plasma.core 2.0 as PlasmaCore
+import "usageLogic.js" as Logic
 
 Item {
     id: root
@@ -36,77 +37,11 @@ Item {
     Plasmoid.fullRepresentation: FullRepresentation {}
 
     function providerSummary(usage) {
-        if (usage.status !== "ok" || !usage.hasData) {
-            return {
-                ok: false,
-                displayName: usage.displayName,
-                noticeText: usage.noticeText
-            };
-        }
-        var tag = "";
-        var quotaLeft = usage.leftPercent;
-        var reached = usage.limitReached;
-        var timeLeftPct = 0;
-        var timeText = "—";
-        var entries = usage.windowsList || [];
-        var blocking = null;
-        var blockingHasTimer = false;
-        var preferred = null;
-        var preferredHasTimer = false;
-        for (var i = 0; i < entries.length; i++) {
-            var entry = entries[i];
-            if (!entry || entry.window_seconds > 7 * 86400) continue;
-            var hasTimer = entry.remaining_seconds !== null
-                && entry.reset_in && entry.reset_in !== "--" && entry.reset_in !== "Not started";
-            var isBlocking = entry.limit_reached || entry.left_percent <= 0;
-            if (isBlocking) {
-                // An exhausted longer window blocks use even if a shorter window has quota left.
-                if (!blocking
-                    || entry.window_seconds > blocking.window_seconds
-                    || (entry.window_seconds === blocking.window_seconds && hasTimer && !blockingHasTimer)) {
-                    blocking = entry;
-                    blockingHasTimer = hasTimer;
-                }
-            }
-            if (!preferred
-                || entry.window_seconds < preferred.window_seconds
-                || (entry.window_seconds === preferred.window_seconds && hasTimer && !preferredHasTimer)) {
-                preferred = entry;
-                preferredHasTimer = hasTimer;
-            }
-        }
-        var chosen = blocking || preferred;
-        if (chosen) {
-            tag = chosen.window_seconds <= 6 * 3600 ? "5 hour" : "weekly";
-            quotaLeft = chosen.left_percent;
-            reached = chosen.limit_reached || quotaLeft <= 0 || usage.limitReached;
-            if (chosen.remaining_seconds !== null && chosen.reset_in
-                && chosen.reset_in !== "--" && chosen.reset_in !== "Not started") {
-                timeLeftPct = chosen.time_left_percent;
-                timeText = chosen.reset_in;
-            }
-        }
-        var roundedQuota = Math.round(quotaLeft);
-        return {
-            ok: true,
-            displayName: usage.displayName,
-            tag: tag,
-            quotaLeft: roundedQuota,
-            quotaColor: usage.colorFor(roundedQuota, reached),
-            timeLeftPct: Math.max(0, Math.min(100, timeLeftPct)),
-            timeText: timeText
-        };
+        return Logic.providerSummary(usage);
     }
 
     function providerToolTip(usage) {
-        var info = providerSummary(usage);
-        if (!info.ok) {
-            return info.displayName + ": " + info.noticeText;
-        }
-        if (info.tag && info.timeText !== "—") {
-            return i18n("%1: %2% left · %3 resets %4", info.displayName, info.quotaLeft, info.tag, info.timeText);
-        }
-        return i18n("%1: %2% left", info.displayName, info.quotaLeft);
+        return Logic.providerToolTip(usage, i18n);
     }
 
     function action_refresh() {

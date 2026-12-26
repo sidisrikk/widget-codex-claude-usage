@@ -1,6 +1,6 @@
 import QtQuick 2.15
 import org.kde.plasma.core 2.0 as PlasmaCore
-import "UsageValidator.js" as Validator
+import "usageLogic.js" as Logic
 
 // One provider's fetch state and completion-based scheduler; main.qml owns one per provider.
 Item {
@@ -40,65 +40,23 @@ Item {
     readonly property real nextRefreshSeconds: nextRefreshAt > 0 ? Math.max(0, Math.ceil((nextRefreshAt - clockNow) / 1000)) : 0
     readonly property real serverCooldownSeconds: Math.max(0, Math.ceil((serverCooldownUntil - clockNow) / 1000))
     readonly property bool isRetryWaiting: retryable && !isRefreshing && nextRefreshAt > 0
-    readonly property bool needsSignIn: ["no_auth", "no_token", "auth_error", "auth_expired"].indexOf(status) >= 0
+    readonly property bool needsSignIn: Logic.needsSignIn(status)
     readonly property bool showingSavedQuota: hasData && (status !== "ok" || isRefreshing)
     readonly property bool canRefresh: !isRefreshing && serverCooldownSeconds <= 0
-    readonly property string noticeText: buildNoticeText()
-    readonly property string statusSummary: buildStatusSummary()
-    readonly property string statusDetails: buildStatusDetails()
+    readonly property string noticeText: Logic.buildNoticeText(controller, i18n, formatTimestamp)
+    readonly property string statusSummary: Logic.buildStatusSummary(controller, i18n)
+    readonly property string statusDetails: Logic.buildStatusDetails(controller, i18n, formatTimestamp)
 
-    // Status-aware gauge color for any quota percentage owned by this provider.
+    function formatTimestamp(seconds) {
+        return Qt.formatDateTime(new Date(seconds * 1000), "ddd, dd MMM yyyy hh:mm:ss");
+    }
+
     function colorFor(percent, reached) {
-        return Validator.colorFor(controller.status, percent, reached, controller.warningThreshold);
+        return Logic.colorFor(controller.status, percent, reached, controller.warningThreshold);
     }
 
     function getStatusColor() {
         return colorFor(controller.leftPercent, controller.limitReached);
-    }
-
-    function buildNoticeText() {
-        var parts = [];
-        if (!controller.hasData) {
-            parts.push(i18n("Quota unavailable"));
-        } else if (controller.status !== "ok") {
-            var savedAt = Qt.formatDateTime(new Date(controller.lastSuccessfulAt * 1000), "ddd, dd MMM yyyy hh:mm:ss");
-            parts.push(i18n("Showing saved quota from %1", savedAt));
-        }
-        if (controller.isRefreshing) {
-            parts.push(i18n("Refreshing…"));
-        } else if (controller.retryable && controller.isRetryWaiting) {
-            parts.push(i18n("Retry in %1 seconds", controller.nextRefreshSeconds));
-        }
-        if (controller.serverCooldownSeconds > 0) {
-            parts.push(i18n("Server cooldown: refresh available in %1 seconds", controller.serverCooldownSeconds));
-        }
-        if (controller.errorMessage.length > 0) parts.push(controller.errorMessage);
-        if (parts.length === 0) parts.push(i18n("Click to open dashboard"));
-        return parts.join(" • ");
-    }
-
-    function buildStatusSummary() {
-        var summary;
-        if (controller.isRefreshing) summary = i18n("Refreshing…");
-        else if (controller.serverCooldownSeconds > 0) summary = i18n("Server cooldown · %1s", controller.serverCooldownSeconds);
-        else if (controller.needsSignIn) summary = i18n("Sign-in required");
-        else if (controller.status === "offline") summary = controller.isRetryWaiting
-            ? i18n("Offline · retry in %1s", controller.nextRefreshSeconds) : i18n("Offline");
-        else if (controller.isRetryWaiting) summary = i18n("Retry in %1s", controller.nextRefreshSeconds);
-        else if (controller.status === "error") summary = i18n("Update failed");
-        else if (!controller.hasData) summary = i18n("Quota unavailable");
-        else summary = i18n("Up to date");
-        return controller.showingSavedQuota ? i18n("%1 · saved quota", summary) : summary;
-    }
-
-    function buildStatusDetails() {
-        if (controller.status === "ok" && controller.hasData) {
-            var savedAt = Qt.formatDateTime(new Date(controller.lastSuccessfulAt * 1000), "ddd, dd MMM yyyy hh:mm:ss");
-            return controller.isRefreshing
-                ? i18n("Showing saved quota from %1", savedAt) + "\n" + controller.noticeText
-                : i18n("Quota updated at %1", savedAt);
-        }
-        return controller.noticeText;
     }
 
     function refreshUsage() {
@@ -113,36 +71,27 @@ Item {
         var scriptUrl = Qt.resolvedUrl("../scripts/" + controller.scriptName).toString();
         // QUrl strings escape spaces and other characters; decode before shell quoting.
         var scriptPath = decodeURIComponent(scriptUrl.replace(/^file:\/\//, ""));
-        controller.activeUsageSource = "python3 " + controller.shellQuote(scriptPath);
+        controller.activeUsageSource = "python3 " + Logic.shellQuote(scriptPath);
         executableSource.connectSource(controller.activeUsageSource);
         return true;
     }
 
     function refreshIfStale(minAgeMs) {
         controller.clockNow = Date.now();
-        var elapsed = controller.clockNow - controller.lastRefreshAt;
-        if (controller.lastRefreshAt > 0 && elapsed >= 0 && elapsed < minAgeMs) {
+        if (!Logic.isStale(controller.clockNow, controller.lastRefreshAt, minAgeMs)) {
             return false;
         }
         return controller.refreshUsage();
-    }
-
-    function shellQuote(value) {
-        return Validator.shellQuote(value);
     }
 
     function launchCodex() {
         executableSource.connectSource("nohup /usr/lib/chatgpt/ChatGPT >/dev/null 2>&1 &");
     }
 
-    function validSnapshot(data) {
-        return Validator.validSnapshot(data);
-    }
-
     function parseUsageOutput(raw) {
         try {
             var data = JSON.parse(raw);
-            if (!Validator.validResponse(data)) {
+            if (!Logic.validResponse(data)) {
                 throw new Error("Invalid usage response");
             }
             controller.status = data.status;
@@ -150,11 +99,7 @@ Item {
             controller.cached = data.cached;
             controller.retryable = data.retryable;
             controller.retryAfterSeconds = data.retry_after_seconds;
-            // Live success is authoritative even after a backwards clock change.
-            // Failed attempts may only hydrate memory from a strictly newer cache.
-            // Same-second cache writes can fail, leaving older quota with equal timestamps.
-            if (data.has_data && (data.status === "ok" || !controller.hasData
-                    || data.updated_at > controller.lastSuccessfulAt)) {
+            if (Logic.shouldHydrate(controller.hasData, controller.lastSuccessfulAt, data)) {
                 controller.hasData = true;
                 controller.plan = data.plan;
                 controller.usedPercent = data.used_percent;
@@ -179,20 +124,17 @@ Item {
     function armSchedule() {
         controller.clockNow = Date.now();
         // Timer.interval is an int; wake in chunks without truncating the deadline.
-        pollTimer.interval = Math.max(1, Math.min(2147483647, Math.ceil(controller.nextRefreshAt - controller.clockNow)));
+        pollTimer.interval = Logic.chunkInterval(controller.clockNow, controller.nextRefreshAt);
         pollTimer.restart();
     }
 
     function scheduleAfterCompletion() {
         controller.clockNow = Date.now();
-        var waitSeconds = Math.max(60, controller.refreshInterval);
-        if (controller.retryable) {
-            var waits = [15, 30, 60, 120, 300, 600];
-            waitSeconds = waits[Math.min(controller.retryCount, waits.length - 1)];
-            controller.retryCount = Math.min(controller.retryCount + 1, waits.length);
-        }
-        controller.serverCooldownUntil = controller.retryAfterSeconds === null ? 0 : controller.clockNow + controller.retryAfterSeconds * 1000;
-        controller.nextRefreshAt = Math.max(controller.clockNow + waitSeconds * 1000, controller.serverCooldownUntil);
+        var next = Logic.nextSchedule(controller.clockNow, controller.refreshInterval,
+            controller.retryable, controller.retryCount, controller.retryAfterSeconds);
+        controller.retryCount = next.retryCount;
+        controller.serverCooldownUntil = next.serverCooldownUntil;
+        controller.nextRefreshAt = next.nextRefreshAt;
         armSchedule();
     }
 

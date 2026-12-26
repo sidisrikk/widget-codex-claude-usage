@@ -1,24 +1,17 @@
-// Shared VM harness and fixture builders for the scheduler tests.
+// Direct loader for usageLogic.js and minimal Qt I/O shell harness for UsageController.qml.
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const validatorSrc = fs.readFileSync('contents/ui/UsageValidator.js', 'utf8')
+const logicSrc = fs.readFileSync('contents/ui/usageLogic.js', 'utf8')
     .replace(/^\s*\.pragma\s+library\s*/m, '');
-const sources = {
-    qml: fs.readFileSync('contents/ui/UsageController.qml', 'utf8'),
-    mainQml: fs.readFileSync('contents/ui/main.qml', 'utf8'),
-    resetsQml: fs.readFileSync('contents/ui/CodexResets.qml', 'utf8'),
-    windowsQml: fs.readFileSync('contents/ui/WindowsSection.qml', 'utf8'),
-    cardQml: fs.readFileSync('contents/ui/UsageWindowCard.qml', 'utf8'),
-    barQml: fs.readFileSync('contents/ui/QuotaTimeBar.qml', 'utf8'),
-    compactQml: fs.readFileSync('contents/ui/CompactRepresentation.qml', 'utf8'),
-    tooltipQml: fs.readFileSync('contents/ui/Tooltip.qml', 'utf8'),
-};
+const logicModule = { exports: {} };
+vm.runInNewContext(logicSrc, { module: logicModule, exports: logicModule.exports, console });
+const Logic = logicModule.exports;
 
-const Validator = vm.createContext({});
-vm.runInContext(validatorSrc, Validator);
+const controllerQml = fs.readFileSync('contents/ui/UsageController.qml', 'utf8');
+const i18n = (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text);
 
-function block(start, source = sources.qml) {
+function block(start, source = controllerQml) {
     const open = source.indexOf('{', start);
     let depth = 1, quote = '', comment = '';
     for (let i = open + 1; i < source.length; i++) {
@@ -39,66 +32,43 @@ function block(start, source = sources.qml) {
 }
 
 function harness(provider = 'codex') {
-    const { qml } = sources;
     let now = 1000000;
     const launches = [], disconnects = [];
     const timer = { running: false, interval: 0, starts: 0,
         stop() { this.running = false; },
         restart() { this.running = true; this.starts++; } };
     const root = {};
-    const header = { controller: root };
     function MockDate(...args) { return args.length ? new Date(...args) : new Date(now); }
     MockDate.now = () => now;
-    const context = vm.createContext({ controller: root, codex: root, claude: root, header, pollTimer: timer, Date: MockDate,
-        Validator,
-        Qt: { resolvedUrl: url => 'file:///mock%20dir/' + url.split('/').pop(), formatDateTime: date => `saved@${date.getTime() / 1000}` },
-        Plasmoid: { configuration: { showPercentageLeft: true }, setAction() {} },
-        i18n: (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text),
+    const context = vm.createContext({ controller: root, pollTimer: timer, Date: MockDate,
+        Logic, i18n,
+        Qt: { resolvedUrl: url => 'file:///mock%20dir/' + url.split('/').pop(),
+            formatDateTime: date => `saved@${date.getTime() / 1000}` },
         console: { warn() {} },
         executableSource: { connectSource: s => launches.push(s) },
         disconnectSource: s => disconnects.push(s) });
-    for (const match of qml.matchAll(/^\s*(readonly )?property \w+ (\w+): (.+)$/gm)) {
+    for (const match of controllerQml.matchAll(/^\s*(readonly )?property \w+ (\w+): (.+)$/gm)) {
         if (match[1]) Object.defineProperty(root, match[2], {
             get: () => vm.runInContext(`(function() { with (controller) { return (${match[3]}); } })()`, context) });
         else root[match[2]] = vm.runInContext(match[3], context);
     }
-    for (const match of qml.matchAll(/function (\w+)\(([^)]*)\)\s*\{/g)) {
+    for (const match of controllerQml.matchAll(/function (\w+)\(([^)]*)\)\s*\{/g)) {
         const fn = vm.runInContext(`(function(${match[2]}) {${block(match.index)}})`, context);
         root[match[1]] = context[match[1]] = fn;
     }
     root.provider = provider;
-    const completion = vm.runInContext(`(function(sourceName, data) {${block(qml.indexOf('onNewData:'))}})`, context);
-    const pollStart = qml.indexOf('id: pollTimer');
-    const poll = vm.runInContext(`(function() {${block(qml.indexOf('onTriggered:', pollStart))}})`, context);
-    const startup = vm.runInContext(`(function() {${block(qml.indexOf('Component.onCompleted:'))}})`, context);
-    const clockStart = qml.indexOf('interval: 1000', pollStart);
-    const clockExpression = qml.slice(clockStart).match(/onTriggered: (.+)/)[1];
+    const completion = vm.runInContext(`(function(sourceName, data) {${block(controllerQml.indexOf('onNewData:'))}})`, context);
+    const pollStart = controllerQml.indexOf('id: pollTimer');
+    const poll = vm.runInContext(`(function() {${block(controllerQml.indexOf('onTriggered:', pollStart))}})`, context);
+    const startup = vm.runInContext(`(function() {${block(controllerQml.indexOf('Component.onCompleted:'))}})`, context);
+    const clockStart = controllerQml.indexOf('interval: 1000', pollStart);
+    const clockExpression = controllerQml.slice(clockStart).match(/onTriggered: (.+)/)[1];
     const clock = () => vm.runInContext(clockExpression, context);
     return { root, context, timer, launches, disconnects, poll, startup, clock,
         advance(ms) { now += ms; }, now: () => now,
         deliver(data, source = root.activeUsageSource, exitCode = 0) {
             completion(source, { stdout: typeof data === 'string' ? data : JSON.stringify(data), 'exit code': exitCode });
         } };
-}
-
-function evaluateBinding(source, expression, h) {
-    return vm.runInContext(`(function() { return (${expression}); })()`, h.context);
-}
-
-function windowCardBindings(h, source, start) {
-    const { cardQml } = sources;
-    const bindings = block(start, source);
-    h.context.card = {};
-    for (const name of ['hasData', 'fullLabel', 'quotaPercent', 'timePercent', 'timeText', 'resetDate']) {
-        const expression = bindings.match(new RegExp(`\\b${name}: (.+)`))[1];
-        const value = evaluateBinding(source, expression, h);
-        h.context.card[name] = value;
-        h.context[name] = value;
-    }
-    const detail = cardQml.match(/readonly property string detailText: ([\s\S]+?)\n    readonly /)[1];
-    h.context.card.detailText = vm.runInContext(`(function() { with (card) { return (${detail}); } })()`, h.context);
-    return [...cardQml.matchAll(/text: (card\.hasData .+)/g)]
-        .map(match => evaluateBinding(cardQml, match[1], h));
 }
 
 function failure(extra = {}) {
@@ -165,6 +135,6 @@ function agySnapshot(extra = {}) {
 }
 
 module.exports = {
-    sources, block, harness, evaluateBinding, windowCardBindings,
-    failure, codexWindow, snapshot, claudeWindow, claudeSnapshot, claudeHarness, agyHarness, agySnapshot,
+    Logic, i18n, harness, failure, codexWindow, snapshot,
+    claudeWindow, claudeSnapshot, claudeHarness, agyHarness, agySnapshot,
 };

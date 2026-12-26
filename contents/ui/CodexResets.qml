@@ -2,58 +2,20 @@ import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import org.kde.plasma.core 2.0 as PlasmaCore
 import org.kde.plasma.components 3.0 as PlasmaComponents
+import "usageLogic.js" as Logic
 
 // Codex resets list (session, weekly, soonest credit), shown below all provider rows.
 ColumnLayout {
     id: codexResets
 
     readonly property var codex: root.codex
-    readonly property bool hasExtraResets: {
-        if (!codex.hasData) return false;
-        var list = codex.resetsList || [];
-        for (var i = 0; i < list.length; i++) {
-            var item = list[i];
-            if (item && item.kind !== "session" && item.kind !== "weekly") return true;
-        }
-        return false;
-    }
+    readonly property bool hasExtraResets: Logic.hasExtraResets(codex.hasData, codex.resetsList)
     readonly property real resetRowHeight: Math.max(
         PlasmaCore.Units.gridUnit * (root.inSystemTray ? 1 : 1.35),
         rowMetrics.height + PlasmaCore.Units.smallSpacing)
 
-    readonly property var compactResets: {
-        if (!codex.hasData) {
-            return [
-                {label: i18n("weekly Reset"), countdown: "—", kind: "placeholder"},
-                {label: i18n("No reset data yet"), countdown: "—", kind: "placeholder"}
-            ];
-        }
-        var list = codex.resetsList || [];
-        var result = [];
-        var foundCredit = false;
-        for (var i = 0; i < list.length; i++) {
-            var item = list[i];
-            if (item.kind !== "credit") {
-                result.push(item);
-            } else if (!foundCredit) {
-                foundCredit = true;
-                result.push(item);
-            }
-        }
-        return result;
-    }
-
-    readonly property var hiddenCredits: {
-        if (!codex.hasData) return [];
-        var list = codex.resetsList || [];
-        var credits = [];
-        for (var i = 0; i < list.length; i++) {
-            if (list[i].kind === "credit") {
-                credits.push(list[i]);
-            }
-        }
-        return credits.length > 1 ? credits.slice(1) : [];
-    }
+    readonly property var compactResets: Logic.compactResets(codex.hasData, codex.resetsList, i18n)
+    readonly property var hiddenCredits: Logic.hiddenCredits(codex.hasData, codex.resetsList)
 
     Layout.fillWidth: true
     spacing: root.inSystemTray ? PlasmaCore.Units.smallSpacing : PlasmaCore.Units.mediumSpacing
@@ -140,7 +102,7 @@ ColumnLayout {
                                 if (modelData.date === "Available") {
                                     creditInfo += "\n" + (modelData.detail || i18n("Available credit"));
                                 } else {
-                                    var isExp = modelData.countdown === "Expired" || (typeof modelData.remaining_seconds === "number" && modelData.remaining_seconds <= 0);
+                                    var isExp = Logic.resetIsExpired(modelData);
                                     if (isExp) {
                                         creditInfo += "\n" + (modelData.date && modelData.date !== "--" ? i18n("Expired: %1", modelData.date) : i18n("Expired"));
                                     } else {
@@ -181,11 +143,9 @@ ColumnLayout {
                             if (modelData.is_urgent) return "#e67e22";
                             if (modelData.kind === "placeholder") return PlasmaCore.Theme.disabledTextColor;
                             if (modelData.kind === "session" || modelData.kind === "weekly") {
-                                var list = codex.windowsList || [];
-                                for (var w = 0; w < list.length; w++) {
-                                    if (list[w] && list[w].id === modelData.kind) {
-                                        return codex.colorFor(list[w].left_percent, list[w].limit_reached || list[w].left_percent <= 0);
-                                    }
+                                var win = Logic.windowById(codex.windowsList, modelData.kind);
+                                if (win) {
+                                    return codex.colorFor(win.left_percent, win.limit_reached || win.left_percent <= 0);
                                 }
                             }
                             return PlasmaCore.Theme.highlightColor;

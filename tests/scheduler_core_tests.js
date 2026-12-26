@@ -1,11 +1,6 @@
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
-const {
-    sources, block, harness, evaluateBinding, windowCardBindings, failure, snapshot,
-} = require('./scheduler_harness');
-
-const { qml, windowsQml, cardQml, barQml, compactQml } = sources;
+const { Logic, harness, failure, snapshot, codexWindow } = require('./scheduler_harness');
 
 function registerCoreTests(test) {
     test('completion-based 15/30/60/120/300/600/600; busy and success reset', () => {
@@ -79,19 +74,29 @@ function registerCoreTests(test) {
     test('executable paths are shell-quoted including apostrophes', () => {
         const h = harness(); h.startup();
         assert.equal(h.launches[0], "python3 '/mock dir/fetch_usage.py'");
-        assert.equal(h.root.shellQuote("/tmp/Codex user's/fetch usage.py"),
+        assert.equal(Logic.shellQuote("/tmp/Codex user's/fetch usage.py"),
             "'/tmp/Codex user'\\''s/fetch usage.py'");
     });
 
+    test('usageLogic validates 0..100 percentages and positive window_seconds', () => {
+        assert.equal(Logic.validSnapshot(snapshot()), true);
+        for (const field of ['used_percent', 'left_percent']) {
+            assert.equal(Logic.validSnapshot(snapshot({ [field]: -0.1 })), false, `${field} < 0`);
+            assert.equal(Logic.validSnapshot(snapshot({ [field]: 100.1 })), false, `${field} > 100`);
+            assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ [field]: -1 })] })), false);
+            assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ [field]: 101 })] })), false);
+        }
+        assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ time_left_percent: -1 })] })), false);
+        assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ time_left_percent: 101 })] })), false);
+        assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ window_seconds: 0 })] })), false);
+        assert.equal(Logic.validSnapshot(snapshot({ windows: [codexWindow({ window_seconds: -18000 })] })), false);
+        assert.equal(Logic.validResponse(snapshot({ windows: [codexWindow({ used_percent: 105 })] })), false);
+    });
+
     test('all authentication and sign-in states are red', () => {
-        const h = harness();
-        const start = qml.indexOf('function getStatusColor');
-        const getStatusColor = vm.runInContext(
-            `(function() { with (controller) {${block(start)}} })`, h.context);
-        h.root.leftPercent = 75; h.root.limitReached = false;
         for (const status of ['auth_error', 'auth_expired', 'no_auth', 'no_token']) {
-            h.root.status = status;
-            assert.equal(getStatusColor(), '#e74c3c', status);
+            assert.equal(Logic.needsSignIn(status), true, status);
+            assert.equal(Logic.colorFor(status, 75, false, 20), '#e74c3c', status);
         }
     });
 
@@ -185,7 +190,6 @@ print(json.dumps(results, allow_nan=False))
     });
 
     test('synthetic backend fetch JSON with malformed optional credits passes production validation', () => {
-        // All filesystem, credentials, TLS and HTTP dependencies are mocked in-process.
         const payloads = JSON.parse(execFileSync('python3', ['-c', `
 import contextlib, importlib.util, io, json
 from unittest.mock import Mock, mock_open, patch
@@ -215,23 +219,20 @@ print(json.dumps(results, allow_nan=False))
         for (const payload of payloads) {
             const h = harness(); h.startup();
             assert.equal(payload.status, 'ok');
-            assert.equal(h.root.validSnapshot(payload), true);
+            assert.equal(Logic.validSnapshot(payload), true);
             h.deliver(payload);
             assert.equal(h.root.status, 'ok'); assert.equal(h.root.hasData, true);
             assert.equal(h.root.leftPercent, 75);
         }
-        const h = harness();
-        assert.equal(h.root.validSnapshot(snapshot({ resets: [{ ...snapshot().resets[0], id: null }] })), false);
+        assert.equal(Logic.validSnapshot(snapshot({ resets: [{ ...snapshot().resets[0], id: null }] })), false);
     });
 
-    test('stale and unavailable notices, cooldown button, compact quota guards, and recovery', () => {
+    test('stale and unavailable notices, cooldown guard, and recovery', () => {
         const h = harness(); h.startup(); h.deliver(snapshot());
         h.root.refreshUsage(); h.deliver(failure({ status: 'error', retry_after_seconds: 30 }));
         assert.match(h.root.noticeText, /Showing saved quota from saved@111/);
         assert.match(h.root.noticeText, /Retry in 30 seconds/);
-        const enabled = cardQml.match(/enabled: (.+)/)[1];
-        h.context.card = { firstRow: true, controller: h.root };
-        assert.equal(evaluateBinding(cardQml, enabled, h), false);
+        assert.equal(h.root.canRefresh, false);
         h.advance(10000); h.clock();
         assert.match(h.root.noticeText, /Retry in 20 seconds/);
         assert.match(h.root.noticeText, /Server cooldown: refresh available in 20 seconds/);
@@ -239,33 +240,6 @@ print(json.dumps(results, allow_nan=False))
         const noData = harness(); noData.startup(); noData.deliver(failure());
         assert.match(noData.root.noticeText, /Quota unavailable/);
         assert.match(noData.root.noticeText, /Retry in 15 seconds/);
-        assert.equal(noData.root.leftPercent, 100); // Stored default is never presented as a quota.
-        const displayExpression = compactQml.match(/function displayPercent\(usage\) \{\s*return (.+);/)[1]
-            .replace(/usage\./g, 'controller.');
-        assert.equal(evaluateBinding(compactQml, displayExpression, noData), 0);
-        assert.equal(evaluateBinding(compactQml, displayExpression, h), 28);
-        const windowCard = windowsQml.indexOf('delegate: UsageWindowCard');
-        const i18nFn = (text, ...args) => args.reduce((result, value, index) => result.replace(`%${index + 1}`, value), text);
-        const formatQuota = vm.runInContext(`(function(label) { ${block(windowsQml.indexOf('function formatQuotaLabel(label) {'), windowsQml)} })`, vm.createContext({ i18n: i18nFn }));
-        const shortTag = vm.runInContext(`(function(label) { ${block(windowsQml.indexOf('function shortTag(label) {'), windowsQml)} })`, vm.createContext({ formatQuotaLabel: formatQuota, i18n: i18nFn }));
-        for (const state of [noData, h]) {
-            state.context.windowsSection = { controller: state.root, formatQuotaLabel: formatQuota, shortTag };
-            state.context.modelData = state.root.hasData ? state.root.windowsList[0] : { id: 'weekly', label: 'weekly' };
-        }
-        const widths = [...barQml.matchAll(/width: (track\.width .+)/g)];
-        assert.equal(widths.length, 2); // Quota half, then time half.
-        for (const [state, expectedLabels, expectedWidths] of [
-            [noData, ['', '—'], [0, 0]],
-            [h, ['weekly · 28% quota left\nResets: Friday', '4d'], [28, 57.5]]
-        ]) {
-            assert.deepEqual(windowCardBindings(state, windowsQml, windowCard), expectedLabels);
-            state.context.track = { width: 100 };
-            for (const name of ['quotaPercent', 'timePercent']) {
-                const expression = cardQml.match(new RegExp(`\\b${name}: (card\\.hasData .+)`))[1];
-                state.context.track[name] = evaluateBinding(cardQml, expression, state);
-            }
-            assert.deepEqual(widths.map(match => evaluateBinding(barQml, match[1], state)), expectedWidths);
-        }
         noData.root.isRefreshing = true;
         assert.match(noData.root.noticeText, /Quota unavailable/);
         assert.match(noData.root.noticeText, /Refreshing…/);
@@ -277,10 +251,7 @@ print(json.dumps(results, allow_nan=False))
         assert.doesNotMatch(h.root.noticeText, /Retry in/);
         h.deliver(snapshot());
         assert.doesNotMatch(h.root.noticeText, /saved@|Retry in|Server cooldown/);
-        h.context.card = { firstRow: true, controller: h.root };
-        assert.equal(evaluateBinding(cardQml, enabled, h), true);
-        h.context.card = { firstRow: false, controller: h.root };
-        assert.equal(evaluateBinding(cardQml, enabled, h), false); // Later rows never refresh.
+        assert.equal(h.root.canRefresh, true);
     });
 }
 

@@ -2,40 +2,19 @@ import QtQuick 2.15
 import QtQuick.Layouts 1.15
 import org.kde.plasma.core 2.0 as PlasmaCore
 import org.kde.plasma.components 3.0 as PlasmaComponents
+import "usageLogic.js" as Logic
 
 // Fixed-height popup footer: one combined status line plus one status icon per provider.
 // Hover or keyboard-focus an icon for that provider's full saved-quota, error and cooldown details.
 RowLayout {
     id: footer
 
-    function hasIssue(usage) {
-        return usage.isRefreshing || usage.status !== "ok" || !usage.hasData || usage.serverCooldownSeconds > 0;
+    function formatTime(seconds) {
+        return Qt.formatDateTime(new Date(seconds * 1000), "hh:mm");
     }
 
-    function statusIcon(usage) {
-        if (usage.isRefreshing) return "view-refresh";
-        if (usage.needsSignIn) return "dialog-password";
-        if (usage.status === "offline") return "network-disconnect";
-        if (usage.serverCooldownSeconds > 0 || usage.isRetryWaiting) return "chronometer";
-        return usage.status === "ok" && usage.hasData ? "dialog-ok-apply" : "dialog-warning";
-    }
-
-    function summaryText() {
-        var issues = [];
-        var latest = 0;
-        for (var i = 0; i < root.providers.length; i++) {
-            var usage = root.providers[i];
-            latest = Math.max(latest, usage.lastSuccessfulAt);
-            if (hasIssue(usage)) issues.push(usage.displayName + ": " + usage.statusSummary);
-        }
-        if (issues.length > 0) return issues.join(" · ");
-        return latest > 0
-            ? i18n("All up to date · %1", Qt.formatDateTime(new Date(latest * 1000), "hh:mm"))
-            : i18n("All up to date");
-    }
-
-    readonly property string summary: summaryText()
-    readonly property bool anyIssue: root.providers.some(hasIssue)
+    readonly property string summary: Logic.footerSummary(root.providers, i18n, formatTime)
+    readonly property bool anyIssue: root.providers.some(Logic.footerHasIssue)
     readonly property bool anySignIn: root.providers.some(function(usage) { return usage.needsSignIn; })
 
     objectName: "statusFooter"
@@ -72,7 +51,7 @@ RowLayout {
 
             PlasmaCore.IconItem {
                 anchors.fill: parent
-                source: footer.statusIcon(chip.usage)
+                source: Logic.footerStatusIcon(chip.usage)
                 colorGroup: PlasmaCore.Theme.NormalColorGroup
             }
 
